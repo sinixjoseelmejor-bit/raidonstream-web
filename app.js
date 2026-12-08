@@ -165,6 +165,7 @@ function renderLobby() {
     (P.slots < ECON.slotsBase + ECON.slotCost.length ? ` · <button class="btn tiny" data-go="tienda">Desbloquear más espacios</button>` : '');
   const list = S.raids.filter(r => !r.campaign);
   $('slotInfo').classList.toggle('hidden', !list.length);
+  if (!DEMO_RAIDS) { mpRenderLobby(); renderWallet(); return; }   // raids reales de los streamers (multi.js)
   if (!list.length) {
     $('raidList').innerHTML = `<div class="lobby-empty status-box">
       <h3>No hay raids abiertas ahora mismo</h3>
@@ -192,6 +193,7 @@ function renderLobby() {
   renderWallet();
 }
 function tickLobby() {
+  if (!DEMO_RAIDS) { mpTickLobby(); return; }
   document.querySelectorAll('.raidcard').forEach(card => {
     const r = S.raids.find(x => x.id === +card.dataset.id);
     card.querySelector('.rc-time').textContent = fmtTime(r.timer);

@@ -110,7 +110,11 @@ async function twitchCallback() {
 
 async function twitchCheck() {
   const t = twToken();
-  if (!t || !P.twitch) return;
+  if (!t) return;
+  if (!P.twitch) {                           // hay sesión de Twitch pero el perfil no la tiene (p. ej. perfil reiniciado): se recupera
+    try { twitchApply(await twitchUser(t)); } catch { localStorage.removeItem(TW_TOKEN_KEY); }
+    return;
+  }
   const v = await twitchValidate(t);
   if (v === null) {                          // caducado o revocado
     localStorage.removeItem(TW_TOKEN_KEY);

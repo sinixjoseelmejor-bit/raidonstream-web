@@ -159,7 +159,7 @@ function mpToServer(r) {
 }
 
 function mpHostConnect(code) {
-  const ws = mpSocket(code, { rol: 'host', n: P.name });
+  const ws = mpSocket(code, { rol: 'host', n: P.name, ...(P.twitch && P.twitch.avatar ? { a: P.twitch.avatar } : {}) });
   Object.assign(MP, { role: 'host', ws, code, online: false, me: P.name });
   ws.onmessage = e => { try { mpHostMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onclose = () => {
@@ -343,6 +343,69 @@ function mpPlaced(m) {
   if (S.screen === 'raid') renderRaidScreen();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
 }
+
+/* =====================================================================
+   LOBBY: raids abiertas de todos los streamers (GET /salas del servidor)
+   ===================================================================== */
+const MP_LIST = { items: null, at: 0, error: false, timer: null, loading: false };
+const mpListUrl = () => MP_SERVER.replace(/^ws/, 'http') + '/salas';
+
+async function mpFetchList() {
+  if (MP_LIST.loading) return;
+  MP_LIST.loading = true;
+  try {
+    const r = await fetch(mpListUrl(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    MP_LIST.items = await r.json(); MP_LIST.error = false;
+  } catch { MP_LIST.error = true; }
+  MP_LIST.at = performance.now(); MP_LIST.loading = false;
+  if (S.screen === 'lobby') mpRenderLobby();
+}
+// mientras se ve el lobby, la lista se refresca cada 5 s
+setInterval(() => { if (S.screen === 'lobby' && !document.hidden) mpFetchList(); }, 5000);
+
+const mpLeft = e => Math.max(0, e.left - (performance.now() - MP_LIST.at) / 1000);
+
+function mpRenderLobby() {
+  if (!MP_LIST.loading && (!MP_LIST.items || performance.now() - MP_LIST.at > 3000)) mpFetchList();   // al entrar, lista fresca
+  const items = MP_LIST.items || [];
+  if (!items.length) {
+    $('raidList').innerHTML = `<div class="lobby-empty status-box">
+      <h3>${!MP_LIST.items ? (MP_LIST.error ? 'No se pudo cargar la lista de raids' : 'Buscando raids abiertas…') : 'No hay raids abiertas ahora mismo'}</h3>
+      <p>Las raids las crean los streamers en su directo. Cuando alguno abra una, aparecerá aquí; también puedes entrar con su <b>código</b> o su <b>enlace</b>.</p>
+      <button class="btn primary" data-mp="join-dialog"><img class="ico px" src="assets/ui/espacio_raid.png" width="32" height="32" alt=""> Unirse con un código</button>
+      <p class="muted small">¿Eres streamer? Entra en <b>Campaña</b>, elige un nivel y pulsa <b>📡 Crear código para viewers</b>.</p>
+    </div>`;
+    return;
+  }
+  $('raidList').innerHTML = items.map(e => {
+    const mine = MP.role === 'host' && MP.code === e.code, inside = MP.role === 'viewer' && MP.code === e.code;
+    const action = mine ? `<button class="btn primary" data-open-own="1">Ver tu raid</button>`
+      : inside ? `<button class="btn primary" data-open-sala="1">Volver a la raid</button>`
+      : `<button class="btn primary" data-joincode="${esc(e.code)}">${e.phase === 'prep' ? 'Unirse' : 'Ver la batalla'}</button>`;
+    return `<div class="raidcard ${mine || inside ? 'joined' : ''}" data-code="${esc(e.code)}">
+      <div class="rc-head"><b>${esc(e.host)}</b><span class="diff">${'★'.repeat(Math.min(5, Math.ceil(e.diff / 2)))} nv.${e.diff}</span></div>
+      <div class="rc-cap">${e.avatar ? `<img class="rc-avatar" src="${esc(e.avatar)}" alt="" referrerpolicy="no-referrer">` : portrait('guerrero', 48)}<div>
+        <div class="phase ${e.phase}">${PHASE[e.phase] || e.phase}${e.phase === 'prep' ? ` · <span class="rc-time">${fmtTime(mpLeft(e))}</span>` : ''}</div>
+        <div class="muted small">🗺 ${esc(e.title)} · acto ${e.act} · código <b>${esc(e.code)}</b></div>
+        <div class="muted">👥 ${e.viewers} viewer${e.viewers === 1 ? '' : 's'} · ${e.players}/${e.max + 1} jugadores${mine ? ' · <b class="gold">es tu raid</b>' : ''}</div>
+      </div></div>
+      <div class="rc-actions">${action}</div>
+    </div>`;
+  }).join('');
+}
+function mpTickLobby() {
+  for (const card of document.querySelectorAll('.raidcard[data-code]')) {
+    const e = (MP_LIST.items || []).find(x => x.code === card.dataset.code), t = card.querySelector('.rc-time');
+    if (e && t) t.textContent = fmtTime(mpLeft(e));
+  }
+}
+$('raidList').addEventListener('click', e => {
+  const j = e.target.closest('[data-joincode]');
+  if (j) { Juice.sfx('buff'); mpJoin(j.dataset.joincode); }
+  if (e.target.closest('[data-open-own]')) { const r = campRaid(); if (r) openRaid(r.id); }
+  if (e.target.closest('[data-open-sala]')) { if (mpRemote()) openRaid('sala'); }
+});
 
 /* ---------------- interfaz ---------------- */
 document.addEventListener('click', e => {
