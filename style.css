@@ -635,3 +635,10 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .raidside .share-box .share-open + .muted { display: none; }
 .raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .raidside .pickcard b, .raidside .pickcard span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rs-head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-head span { flex: none; }
+.raidside .share-code { font-size: 24px; line-height: 1; }
+.raidside .share-foot { gap: 6px; font-size: 12px; }
+.raidside #rsPick { min-height: 70px; }
+.raidside .share-foot span { white-space: nowrap; }

@@ -230,9 +230,9 @@ function mpRenderShare() {
   box.innerHTML = `
     <div class="share-head"><span>Código de la raid</span><span class="share-dot ${MP.online ? 'on' : ''}">${MP.online ? 'en línea' : 'conectando…'}</span></div>
     <div class="share-code" title="Copiar el código" data-mp="copy-code">${esc(MP.code)}</div>
-    <div class="share-link"><input readonly value="${esc(mpLink(MP.code))}" data-mp="select"><button class="btn small" data-mp="copy-link">Copiar enlace</button></div>
-    <div class="share-foot"><span>👥 <b>${n}</b> viewer${n === 1 ? '' : 's'} conectado${n === 1 ? '' : 's'}</span>
-      <button class="btn small danger" data-mp="close">Cerrar sala</button></div>`;
+    <div class="share-foot"><button class="btn small" data-mp="copy-link" title="Copiar el enlace: ${esc(mpLink(MP.code))}">🔗 Enlace</button>
+      <span title="Viewers conectados">👥 <b>${n}</b></span>
+      <button class="btn small danger" data-mp="close" title="Cerrar la sala (los viewers se desconectan)">✖ Cerrar</button></div>`;
 }
 
 async function mpCopy(text, what) {
