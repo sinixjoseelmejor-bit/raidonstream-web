@@ -339,6 +339,7 @@ function mpPlaced(m) {
   MP.placing = false;
   if (!m.ok) { toast(esc(m.err || 'No se pudo colocar la unidad.'), 'err'); return; }
   if (m.epic && !m.again) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
+  if (!m.again && TYPES[m.type]) placeReward(m.type);       // cartas por colocar (una vez por unidad)
   const r = mpRemote();
   if (r && !r.guest) {                                       // streamer: pasar al siguiente personaje sin colocar
     const next = Object.keys(TYPES).find(t => t !== m.type && isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));

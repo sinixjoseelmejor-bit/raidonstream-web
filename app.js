@@ -21,10 +21,33 @@ const ECON = {
     { id: 'pot50', name: '50 pociones', icon: 'pociones_caja', give: { potions: 50 }, cost: 350 },
   ],
   // los cofres están en cofres.js
-  // Mejora estilo Clash Royale: cartas + monedas para pasar del nivel L al L+1
-  upgradeCards: L => Math.round(2 * Math.pow(L, 1.6)),
-  upgradeCoins: L => Math.round(10 * L * L),
+  // Mejora: cartas + monedas para pasar del nivel L al L+1 (tabla LEVELING, convertida con CHEST_CONV)
+  upgradeCards: (L, t) => levelCost(LEVELING.steps[L - 1], t).cards,
+  upgradeCoins: (L, t) => levelCost(LEVELING.steps[L - 1], t).coins,
+  unlockCost: t => levelCost(LEVELING.unlock, t),
+  cardsPerPlace: CHEST_CONV.scroll,   // cada unidad colocada en batalla da 1 pergamino de su personaje
 };
+
+/* Coste de subir de nivel, en "unidades del Excel" [oro, pergaminos] (tabla de viewer del Excel de nivelado).
+   Se pasa a monedas y cartas con los MISMOS factores que los cofres (CHEST_CONV), para que no se separen nunca.
+   steps[i] = coste de pasar del nivel i+1 al i+2. El Excel solo cubre común, poco común y rara:
+   míticos y legendarios pagan más (rarityMul, decisión nuestra). */
+const LEVELING = {
+  unlock: [10, 5],
+  steps: [
+    [25, 15], [35, 20], [50, 25], [100, 50],                                   // 1→5
+    [120, 60], [140, 70], [160, 80], [180, 90], [200, 100],                    // 5→10
+    [220, 110], [240, 120], [260, 130], [280, 140], [300, 150],                // 10→15
+    [320, 160], [340, 170], [360, 180], [380, 190], [400, 200],                // 15→20
+    [450, 220], [500, 240], [550, 260], [600, 280], [675, 300],                // 20→25
+    [750, 320], [825, 340], [900, 360], [1000, 380], [1200, 400],              // 25→30
+  ],
+  rarityMul: { Common: 1, Uncommon: 1, Rare: 1, Mythic: 1.5, Legendary: 2 },
+};
+function levelCost([gold, scrolls], t) {
+  const m = LEVELING.rarityMul[TYPES[t].rarity] || 1;
+  return { coins: Math.round(gold * m) * CHEST_CONV.gold, cards: Math.round(scrolls * m) * CHEST_CONV.scroll };
+}
 
 // Raids de prueba con streamers NPC (desactivadas: ahora las raids las crean streamers de verdad con un código).
 // Pon DEMO_RAIDS = true para volver a verlas en el lobby.
@@ -41,18 +64,31 @@ const CAPTAINS = [
 // ---------- Perfil ----------
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
-// personajes disponibles desde el principio; el resto se desbloquea al conseguir su primera carta
+// personajes disponibles desde el principio; el resto se desbloquea en Personajes pagando cartas y monedas (ECON.unlockCost)
 const STARTERS = ['caballero', 'guerrero', 'arquero', 'abanderado'];
 let P = loadProfile();
 const isUnlocked = t => STARTERS.includes(t) || !!(P.chars[t] && P.chars[t].unlocked);
-/** Da `n` cartas de `t`; si estaba bloqueado, lo desbloquea y lo celebra. */
+/** Da `n` cartas de `t`. Si está bloqueado y ya junta las cartas para desbloquearlo, lo avisa. */
 function giveCards(t, n) {
-  const was = isUnlocked(t);
-  P.chars[t].cards += n; P.chars[t].unlocked = true;
-  if (!was) setTimeout(() => {
-    Juice.banner('¡Nuevo personaje!', `${TYPES[t].name} desbloqueado`, 'gold', portrait(t, 128));
-    Juice.sfx('levelUp'); Juice.confetti(80);
+  const c = P.chars[t], need = ECON.unlockCost(t).cards, before = c.cards;
+  c.cards += n;
+  if (!isUnlocked(t) && before < need && c.cards >= need) setTimeout(() => {
+    toast(`🔓 Ya puedes desbloquear a <b>${TYPES[t].name}</b> en Personajes.`, 'win');
   }, 700);
+}
+/** Desbloquea `t` si tiene las cartas y las monedas. */
+function unlockChar(t) {
+  const c = P.chars[t], cost = ECON.unlockCost(t);
+  if (isUnlocked(t) || c.cards < cost.cards || P.coins < cost.coins) return false;
+  c.cards -= cost.cards; P.coins -= cost.coins; c.unlocked = true; persist();
+  Juice.banner('¡Nuevo personaje!', `${TYPES[t].name} desbloqueado`, 'gold', portrait(t, 128));
+  Juice.sfx('levelUp'); Juice.confetti(80);
+  return true;
+}
+/** Cartas por colocar una unidad en batalla (1 pergamino del Excel). */
+function placeReward(t) {
+  giveCards(t, ECON.cardsPerPlace); persist();
+  toast(`+${ECON.cardsPerPlace} cartas de ${TYPES[t].name}`);
 }
 function newProfile() {
   return { name: 'Jugador', ...ECON.start, slots: ECON.slotsBase,
@@ -247,7 +283,7 @@ function renderRaidScreen() {
   $('rsCells').checked = S.showCells;
   if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
   $('rsPick').innerHTML = Object.keys(TYPES).map(t => !isUnlocked(t)
-    ? `<div class="pickcard locked" title="Consigue una carta de ${TYPES[t].name} para desbloquearlo">${portrait(t, 56)}
+    ? `<div class="pickcard locked" title="Desbloquea a ${TYPES[t].name} en Personajes">${portrait(t, 56)}
       <b>${TYPES[t].name}</b><span>🔒 bloqueado</span></div>` : `
     <div class="pickcard ${S.pick === t ? 'sel' : ''} ${camp && r.roster.some(u => u.player && u.type === t) ? 'used' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
@@ -345,6 +381,7 @@ function placeMine(x, y) {
     const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, captain, epic, player: true });
     if (err) { toast(esc(err), 'err'); return; }
     if (epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
+    placeReward(S.pick);
     Juice.bump($('rsStatus')); $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
     // pasar automáticamente al siguiente personaje sin colocar
     const next = Object.keys(TYPES).find(t => isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));
@@ -353,6 +390,7 @@ function placeMine(x, y) {
   }
   const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, epic: S.epic, player: true });
   if (err) { toast(esc(err), 'err'); return; }
+  placeReward(S.pick);
   if (S.epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); renderRaidScreen(); }
   tickRaidSide();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
@@ -391,15 +429,21 @@ function charStats(t, lvl) { const s = UNIT_STATS[t]; return { hp: s.viewerHp[lv
 function renderChars() {
   $('charList').innerHTML = Object.keys(TYPES).map(t => {
     const c = P.chars[t], b = TYPES[t], st = charStats(t, c.level);
-    if (!isUnlocked(t)) return `<div class="charcard locked">
+    if (!isUnlocked(t)) {
+      const u = ECON.unlockCost(t), has = c.cards >= u.cards;
+      return `<div class="charcard locked">
       <div class="lock-badge">${ico('candado', 32)}</div>
       ${portrait(t, 112)}
       <h3>${b.name}</h3><div class="small" style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name}</div>
       <div class="muted">${b.desc} · ${b.ability}</div>
-      <div class="status-box small">🔒 Bloqueado. Consigue una carta de <b>${b.name}</b> en un cofre o como recompensa de la campaña para desbloquearlo.</div>
+      <div class="bar ${has ? 'ready' : ''}"><div style="width:${Math.min(100, c.cards / u.cards * 100)}%"></div><span>${c.cards}/${u.cards} cartas</span></div>
+      <div class="status-box small">🔒 Bloqueado. Junta ${u.cards} cartas de <b>${b.name}</b> (cofres, campaña o tienda) y desbloquéalo por ${u.coins} 🪙.</div>
+      <button class="btn primary" data-unlock="${t}" ${has && P.coins >= u.coins ? '' : 'disabled'} ${has && P.coins < u.coins ? 'title="Te faltan monedas"' : ''}>Desbloquear · ${u.coins} 🪙</button>
     </div>`;
+    }
     const max = c.level >= MAX_LEVEL;
-    const need = ECON.upgradeCards(c.level), cost = ECON.upgradeCoins(c.level);
+    const need = max ? 0 : ECON.upgradeCards(c.level, t), cost = max ? 0 : ECON.upgradeCoins(c.level, t);
+    const nextTier = ABILITY_TIERS.find(l => l > c.level);
     const nx = max ? null : charStats(t, c.level + 1);
     const ready = !max && c.cards >= need;
     const specs = !SPECS[t] ? '' : c.level >= 20 ? `<div class="specs"><div class="muted">Especialización:</div>${Object.entries(SPECS[t]).map(([k, s]) =>
@@ -420,23 +464,31 @@ function renderChars() {
       </table>
       <button class="btn primary" data-upgrade="${t}" ${ready && P.coins >= cost ? '' : 'disabled'} ${ready && P.coins < cost ? 'title="Te faltan monedas"' : ''}>
         ${max ? 'Nivel máximo' : `Mejorar · ${cost} 🪙`}</button>
+      <div class="muted small">${nextTier ? `Mejora de habilidad al nivel ${nextTier}` : 'Habilidad al máximo'}</div>
       ${specs}
     </div>`;
   }).join('');
 }
 $('charList').addEventListener('click', e => {
-  const u = e.target.closest('[data-upgrade]'), s = e.target.closest('[data-spec]');
+  const u = e.target.closest('[data-upgrade]'), s = e.target.closest('[data-spec]'), ul = e.target.closest('[data-unlock]');
+  if (ul) {
+    const t = ul.dataset.unlock;
+    if (unlockChar(t)) { renderChars(); animatePortraits(); }
+    return;
+  }
   if (u) {
     const t = u.dataset.upgrade, c = P.chars[t];
-    const need = ECON.upgradeCards(c.level), cost = ECON.upgradeCoins(c.level);
-    if (c.level >= MAX_LEVEL || c.cards < need || P.coins < cost) return;
+    if (c.level >= MAX_LEVEL) return;
+    const need = ECON.upgradeCards(c.level, t), cost = ECON.upgradeCoins(c.level, t);
+    if (c.cards < need || P.coins < cost) return;
     c.cards -= need; P.coins -= cost; c.level++; persist();
     renderChars();
     const card = $('charList').querySelector(`[data-upgrade="${t}"]`).closest('.charcard');
     card.classList.add('leveled');
     Juice.burstEl(card, { n: 50, speed: 520, shape: 'star', size: 9 }); Juice.burstEl(card, { n: 30, colors: 'confetti', speed: 420 });
     Juice.confetti(90); Juice.sfx('levelUp');
-    Juice.banner(`¡Nivel ${c.level}!`, `${TYPES[t].name}${c.level === 20 ? ' · ¡elige especialización!' : ''}`, 'gold', portrait(t, 128));
+    const extra = c.level === 20 ? ' · ¡elige especialización!' : ABILITY_TIERS.includes(c.level) ? ' · ¡habilidad mejorada!' : '';
+    Juice.banner(`¡Nivel ${c.level}!`, `${TYPES[t].name}${extra}`, 'gold', portrait(t, 128));
     animatePortraits();
   }
   if (s) {

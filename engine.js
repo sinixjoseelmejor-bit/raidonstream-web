@@ -134,8 +134,9 @@ function randomType(rng = Math.random, skip = []) {
 // Atributos de cualquier unidad: personaje del jugador o enemigo de campaña (enemies.js)
 const unitDef = t => TYPES[t] || ENEMY_DEFS[t];
 
-// Nivel de la habilidad: nv.1-4, 5-9, 10-14, 15-19, 20+
-const abilityTier = lvl => lvl >= 20 ? 4 : lvl >= 15 ? 3 : lvl >= 10 ? 2 : lvl >= 5 ? 1 : 0;
+// Nivel de la habilidad: mejora en los niveles 5, 10, 20 y 30 (hitos del Excel de nivelado): nv.1-4, 5-9, 10-19, 20-29, 30
+const ABILITY_TIERS = [5, 10, 20, 30];
+const abilityTier = lvl => ABILITY_TIERS.filter(l => lvl >= l).length;
 
 // Especializaciones de nivel 20: [normal, capitán/épica]
 const SPECS = {
