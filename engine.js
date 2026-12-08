@@ -38,7 +38,7 @@ const ORIENTS = {
   N: { name: 'Sur → Norte',  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
 };
 const OPPOSITE = { right: 'left', left: 'right', up: 'down', down: 'up' };
-const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450 };   // px/s (× SIZE)
+const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480 };   // px/s (× SIZE)
 
 // Atributos base (vida y daño por nivel están en stats.js)
 const TYPES = {
@@ -80,6 +80,44 @@ const TYPES = {
     burn: { dps: [2, 3, 4, 5, 6], epicPlus: 2, dur: 5, r: 0.8 },
     ability: 'Bolas de fuego que queman al objetivo y el suelo durante 5 s',
     info: 'Donde cae la bola de fuego el suelo arde 5 s: el objetivo y los enemigos que pisen el fuego pierden 2–6 PV por segundo (+2 si es épico o capitán).' },
+  // ---- segunda tanda: una o dos por rareza (Poco común, Rara, Mítica y Legendaria) ----
+  hachero:    { name: 'Hachero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    priority: ['armored'], cleave: 2, bonusVs: { armored: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: 'Cada hachazo alcanza a todos los enemigos a 2 casillas del objetivo',
+    info: 'Tiene menos vida que otros luchadores, pero su hacha barre grupos enteros. Golpea un poco más fuerte a los blindados.' },
+  cruzado:    { name: 'Cruzado', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], defVsMelee: 0.5, healBonus: [0.2, 0.4, 0.6, 0.8, 1.0],
+    ability: 'Recibe la mitad de daño cuerpo a cuerpo · +20–100% de curación recibida',
+    info: 'No se cubre de los disparos como el Caballero, pero aguanta el doble contra espadas y hachas y pega más fuerte. Junto a una Sanadora o un Monje es casi inmortal.' },
+  pretoriano: { name: 'Pretoriano', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], defVsRanged: [0.3, 0.4, 0.5, 0.6, 0.7], aura: { r: 2, roles: ['armored'], stat: 'def', pct: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: 'Resiste 30–70% de los disparos · +10–50% defensa a los blindados aliados a 2 casillas',
+    info: 'Forma muro: los Caballeros, Cruzados y demás blindados que tiene al lado aguantan mucho más.' },
+  arcabucero: { name: 'Arcabucero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.4, moveSpeed: 1, range: 7, targetRange: 7,
+    priority: ['ranged', 'armored', 'melee'], ranged: true, projectile: 'bullet',
+    bonusVs: { melee: [0.3, 0.5, 0.7, 0.85, 1.0] }, aura: { r: 2, roles: ['ranged'], stat: 'dmg', pct: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: 'Disparos muy rápidos · +10–50% daño a los aliados a distancia a 2 casillas',
+    info: 'Pega fuerte desde el primer nivel y busca antes a los tiradores enemigos. Ponlo entre tus Arqueros: todos disparan más fuerte.' },
+  monje:      { name: 'Monje', desc: 'Apoyo', role: 'support', atkSpeed: 1, moveSpeed: 1, range: 2, targetRange: 0,
+    priority: [], pulseHeal: { r: 2, every: 6, amt: [[1, 2, 4, 8, 16], [4, 8, 16, 20, 32]] },
+    ability: 'Lucha con su bastón y cada 6 s cura a los aliados a 2 casillas',
+    info: 'Se queda justo detrás de la primera fila: su bastón llega una casilla más lejos que una espada. Mientras pelea, cura un poco a todo el que tiene cerca.' },
+  cazadora:   { name: 'Cazadora', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    priority: ['melee', 'armored'], bonusVs: { melee: [0.1, 0.2, 0.3, 0.4, 0.5], armored: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: '+10–50% daño contra cuerpo a cuerpo y blindados',
+    info: 'Una guerrera de la selva con dos hojas curvas: no tiene un punto débil y aprovecha todas las mejoras de los luchadores.' },
+  gelatina:   { name: 'Gelatina', desc: 'Tanque', role: 'armored', atkSpeed: 0.33, moveSpeed: 1, range: 1.3, targetRange: 2,
+    priority: ['armored'], defVsRanged: [0.3, 0.3, 0.3, 0.3, 0.3], split: { min: 10, cd: 1, max: 6, def: 0.7, dur: 3, type: 'gotita' },
+    ability: 'Al recibir un golpe de 10 o más se divide: suelta una gotita y gana +70% defensa 3 s',
+    info: 'Una masa enorme y pegajosa. Cada golpe fuerte le arranca una gotita que pelea a su lado (hasta 6 por batalla). Los disparos se le quedan pegados: resiste un 30%.' },
+  juramentado: { name: 'Juramentado', desc: 'Apoyo', role: 'support', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], undeadMul: 2, aura: { r: 2, roles: null, stat: 'dmg', pct: [0.2, 0.3, 0.5, 0.7, 0.8] },
+    ability: '+20–80% daño a todos los aliados a 2 casillas · ×2 contra no muertos',
+    info: 'Un caballero sagrado con mucha vida y una espada enorme. Todos los que luchan a su lado pegan más fuerte, y los esqueletos y nigromantes le temen.' },
+  canonera:   { name: 'Cañonera', desc: 'A distancia', role: 'ranged', atkSpeed: 0.15, moveSpeed: 0.85, range: 13, targetRange: 13,
+    priority: [], ranged: true, projectile: 'shell', splash: 2, splashBonus: [5, 15, 30, 45, 60], bigMul: 2,
+    ability: 'Proyectiles desde 13 casillas: +5–60 de daño en área · ×2 contra jefes, capitanes y épicas',
+    info: 'Dispara muy despacio pero desde casi cualquier sitio. Si el objetivo muere antes de que llegue el obús, explota igual donde caiga.' },
 };
 for (const t in TYPES) TYPES[t].rarity = UNIT_STATS[t].rarity;
 const RARITY = { Common: { name: 'Común', color: '#b8b8b8', weight: 4 }, Uncommon: { name: 'Poco común', color: '#6fd06f', weight: 3 },
@@ -87,9 +125,9 @@ const RARITY = { Common: { name: 'Común', color: '#b8b8b8', weight: 4 }, Uncomm
   Legendary: { name: 'Legendaria', color: '#ffb347', weight: 1 } };
 const CAMPAIGN_SQUAD = 3;        // personajes que colocas en un nivel de campaña (uno de cada)
 // Personaje al azar para un NPC: los más raros salen menos
-function randomType() {
-  const ks = Object.keys(TYPES), tot = ks.reduce((a, k) => a + RARITY[TYPES[k].rarity].weight, 0);
-  let r = Math.random() * tot;
+function randomType(rng = Math.random, skip = []) {
+  const ks = Object.keys(TYPES).filter(k => !skip.includes(k)), tot = ks.reduce((a, k) => a + RARITY[TYPES[k].rarity].weight, 0);
+  let r = rng() * tot;
   for (const k of ks) { r -= RARITY[TYPES[k].rarity].weight; if (r <= 0) return k; }
   return ks[0];
 }
@@ -144,6 +182,51 @@ const SPECS = {
     brasas:      { name: 'Brasas',      desc: 'El fuego dura el doble', burnMul: [2, 2] },
     lejano:      { name: 'Lejano',      desc: '+2 (+3) de alcance', extraRange: [2, 3] },
     purificador: { name: 'Purificador', desc: '×3 (×4) daño a no muertos', undeadMul: [3, 4] },
+  },
+  hachero: {
+    bravo:    { name: 'Bravo',    desc: '+30% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
+    heroico:  { name: 'Heroico',  desc: '+20% (40%) daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
+    salvaje:  { name: 'Salvaje',  desc: 'Su hachazo alcanza 3 casillas', cleaveR: [3, 3] },
+  },
+  cruzado: {
+    duelista: { name: 'Duelista', desc: '+25% (40%) daño a cuerpo a cuerpo', vs: { melee: [0.25, 0.4] } },
+    pesado:   { name: 'Pesado',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    martir:   { name: 'Mártir',   desc: 'Al morir cura 30 (60) PV a aliados cercanos', deathHeal: [[30, 3], [60, 4]] },
+  },
+  pretoriano: {
+    brutal:    { name: 'Brutal',    desc: '+30% (60%) daño a blindados', vs: { armored: [0.3, 0.6] } },
+    escudo:    { name: 'Escudo',    desc: 'Su muro alcanza 3 (4) casillas', auraR: [3, 4] },
+    vengativo: { name: 'Vengativo', desc: 'Al morir daña a los enemigos cercanos', deathBlast: true },
+  },
+  arcabucero: {
+    duelista: { name: 'Duelista', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
+    lejano:   { name: 'Lejano',   desc: '+1 (+3) de alcance', extraRange: [1, 3] },
+    clavador: { name: 'Clavador', desc: 'Ralentiza al objetivo un 30% (60%)', slow: [0.3, 0.6] },
+  },
+  monje: {
+    amplio:   { name: 'Amplio',   desc: 'Cura a 3 (4) casillas', pulseR: [3, 4] },
+    luchador: { name: 'Luchador', desc: '+30% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
+    sereno:   { name: 'Sereno',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+  },
+  cazadora: {
+    acechante: { name: 'Acechante', desc: 'Lanza sus hojas: alcance 2 (3)', rangeSet: [2, 3] },
+    princesa:  { name: 'Princesa',  desc: '+20% (40%) daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
+    veloz:     { name: 'Veloz',     desc: '+15% (40%) velocidad', speedMul: [0.15, 0.4] },
+  },
+  gelatina: {
+    pegajosa: { name: 'Pegajosa', desc: 'Ralentiza al objetivo un 20% (40%)', slow: [0.2, 0.4] },
+    toxica:   { name: 'Tóxica',   desc: 'Al morir salpica 20 (40) de daño a 2 casillas', deathExplode: [[20, 2], [40, 2]] },
+    densa:    { name: 'Densa',    desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+  },
+  juramentado: {
+    purificador: { name: 'Purificador', desc: '×3 (×4) daño a no muertos', undeadMul: [3, 4] },
+    duelista:    { name: 'Duelista',    desc: '+35% (55%) daño a blindados', vs: { armored: [0.35, 0.55] } },
+    grande:      { name: 'Grande',      desc: 'Su aura alcanza 3 (4) casillas', auraR: [3, 4] },
+  },
+  canonera: {
+    lejana:     { name: 'Lejana',     desc: '+2 (+4) de alcance', extraRange: [2, 4] },
+    rompefilas: { name: 'Rompefilas', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
+    volatil:    { name: 'Volátil',    desc: 'Al morir explota: 40 (60) de daño a 2 (4) casillas', deathExplode: [[40, 2], [60, 4]] },
   },
 };
 
@@ -484,11 +567,11 @@ class Raid {
       const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
       p.angle = Math.atan2(dy, dx);
       p.d0 = p.d0 || d; p.prog = clamp(1 - d / p.d0, 0, 1);
-      if (d < 12 * SIZE + 2 || t.dead) { if (!t.dead) this.land(p); return false; }
+      if (d < 12 * SIZE + 2 || t.dead) { if (!t.dead || p.kind === 'shell') this.land(p); return false; }
       p.x += dx / d * p.speed * dt; p.y += dy / d * p.speed * dt;
-      if ((p.kind === 'fireball' || p.kind === 'fire' || p.kind === 'bomb' || p.kind === 'necro') && Math.random() < 0.7)
-        this.particles.push({ x: p.x + rand(-2, 2), y: p.y - (p.kind === 'bomb' ? Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K : 0), vx: rand(-15, 15), vy: rand(-40, -10),
-          t: 0, life: rand(0.2, 0.45), color: p.kind === 'necro' ? '#b07aff' : p.kind === 'bomb' ? '#bdb6a8' : pick(['#ffb040', '#ff7a2a', '#fff0a0']), g: -30 });
+      if ((p.kind === 'fireball' || p.kind === 'fire' || p.kind === 'bomb' || p.kind === 'necro' || p.kind === 'shell') && Math.random() < 0.7)
+        this.particles.push({ x: p.x + rand(-2, 2), y: p.y - (p.kind === 'bomb' ? Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K : p.kind === 'shell' ? Math.sin((p.prog || 0) * Math.PI) * 60 * UI_K : 0), vx: rand(-15, 15), vy: rand(-40, -10),
+          t: 0, life: rand(0.2, 0.45), color: p.kind === 'necro' ? '#b07aff' : p.kind === 'bomb' || p.kind === 'shell' ? '#bdb6a8' : pick(['#ffb040', '#ff7a2a', '#fff0a0']), g: -30 });
       return true;
     });
     this.floaters = this.floaters.filter(f => (f.t += dt) < (f.huge ? 1.8 : 0.9));
@@ -574,12 +657,15 @@ class Raid {
     }
     if (def.meleeAura) this.updateMeleeAura(u, def, dt);
     if (def.debuff) this.updateDebuff(u, def, dt);
+    if (def.aura) this.updateAura(u, def, dt);
+    if (def.pulseHeal) this.updatePulseHeal(u, def, dt);
     if (u.spec && u.spec.rangedDefAura) this.updateRangedDefAura(u, dt);
     // los enemigos esperan en su campamento hasta que alguien se acerque (o pasen 6 s)
     if (u.team === 'enemy' && !u.aggro) {
       const close = this.units.some(o => !o.dead && o.team === 'ally' && dist(o, u) < 300 * SIZE);
       if (close || BATTLE_TIME - this.timer > 6) u.aggro = true; else return;
     }
+    if (def.summon && this.updateSummon(u, def, dt)) return;
     if (def.raise && this.updateRaise(u, def)) return;
     if ((def.heal || def.boost) && !u.blade && this.updateCaster(u, def, dt)) return;
     const foes = this.units.filter(o => !o.dead && o.team !== u.team);
@@ -673,6 +759,48 @@ class Raid {
       o.weakPct = Math.max(o.weakUntil > this.time ? o.weakPct : 0, D.pct); o.weakUntil = this.time + D.dur; hit = true; } });
     if (hit) this.rings.push({ x: u.x, y: u.y, r: D.r * TILE, t: 0, color: '#ff4a4a' });
   }
+  /** Auras pasivas: Pretoriano (defensa a blindados), Arcabucero (daño a tiradores), Juramentado (daño a todos). */
+  updateAura(u, def, dt) {
+    u.auraT2 = (u.auraT2 || 0) - dt;
+    if (u.auraT2 > 0) return;
+    u.auraT2 = 1;
+    const A = def.aura, pct = A.pct[u.tier], r = (u.spec && u.spec.auraR ? u.spec.auraR[u.si] : A.r) * TILE;
+    this.units.forEach(o => {
+      if (o.dead || o.team !== u.team || o === u || dist(u, o) > r || (A.roles && !A.roles.includes(o.role))) return;
+      if (A.stat === 'def') { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, pct); o.defUntil = this.time + 1.2; }
+      else { o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, pct); o.rallyUntil = this.time + 1.2; }
+    });
+  }
+  /** Monje: cada pocos segundos cura un poco a todos los aliados que tiene cerca (él incluido). */
+  updatePulseHeal(u, def, dt) {
+    const H = def.pulseHeal;
+    u.pulseT = (u.pulseT ?? H.every * 0.5) - dt;
+    if (u.pulseT > 0) return;
+    u.pulseT = H.every;
+    const amt = H.amt[u.captain || u.epic ? 1 : 0][u.tier], r = (u.spec && u.spec.pulseR ? u.spec.pulseR[u.si] : H.r) * TILE;
+    const hurt = this.units.filter(o => !o.dead && o.team === u.team && dist(u, o) <= r && o.hp < o.maxHp);
+    if (!hurt.length) return;
+    this.rings.push({ x: u.x, y: u.y, r, t: 0, color: '#9affb0' }); this.sfx('heal');
+    hurt.forEach(o => this.heal(o, amt, u));
+  }
+  /** Rey osario: cada pocos segundos levanta esqueletos a su lado, sin necesitar restos. */
+  updateSummon(u, def, dt) {
+    const S = def.summon;
+    u.sumT = (u.sumT ?? S.first ?? S.every) - dt;
+    if (u.sumT > 0 || (u.summoned || 0) >= S.max) return false;
+    u.sumT = S.every;
+    for (let i = 0; i < S.n && (u.summoned || 0) < S.max; i++) {
+      const a = Math.random() * Math.PI * 2, x = u.x + Math.cos(a) * 1.5 * TILE, y = u.y + Math.sin(a) * 1.5 * TILE;
+      if (this.map.blocked(x, y)) continue;
+      const o = this.makeUnit(S.type, u.team, x, y, null, clamp(u.lvl + (S.lvlOff || 0), 1, MAX_LEVEL));
+      o.aggro = true; o.summoner = u; this.units.push(o);
+      u.summoned = (u.summoned || 0) + 1;
+      this.burst(x, y - 8 * SIZE, S.color || '#9a6aff', 12);
+      this.rings.push({ x, y, r: TILE, t: 0, color: S.color || '#9a6aff' });
+    }
+    setState(u, 'attack'); u.hit = true;          // animación de invocar, sin golpe
+    return true;
+  }
   /** Ladrón distractor: cada 5 s, defensa a distancia para los aliados cercanos. */
   updateRangedDefAura(u, dt) {
     u.rdT = (u.rdT || 0) - dt;
@@ -712,11 +840,13 @@ class Raid {
     if (fb.bonusVs && fb.bonusVs[t.role]) mult += fb.bonusVs[t.role][from.tier];
     if (from.spec && from.spec.vs && from.spec.vs[t.role]) mult += from.spec.vs[t.role][from.si];
     if (from.rallyUntil > this.time) mult += from.rallyPct;
-    if (from.spec && from.spec.undeadMul && tb.undead) mult *= from.spec.undeadMul[from.si];
+    if (tb.undead) mult *= from.spec && from.spec.undeadMul ? from.spec.undeadMul[from.si] : fb.undeadMul || 1;
+    if (fb.bigMul && (t.boss || t.captain || t.epic)) mult *= fb.bigMul;   // Cañonera: ×2 a jefes, capitanes y épicas
     if (from.weakUntil > this.time) mult *= 1 - from.weakPct;            // debilitado (Bestia, Abanderado amenazante)
     let def = 0;
     if (from.ranged && tb.defVsRanged) def += tb.defVsRanged[t.tier];
     if (from.ranged && tb.evadeRanged) def += tb.evadeRanged[t.tier];     // Ladrón: esquiva disparos
+    if (!from.ranged && tb.defVsMelee) def += tb.defVsMelee;              // Cruzado: aguanta el cuerpo a cuerpo
     if (from.ranged && t.rdefUntil > this.time) def += t.rdefPct;
     if (t.defUntil > this.time) def += t.defPct;
     if (t.spec && t.spec.def) def += t.spec.def[t.si];
@@ -750,14 +880,23 @@ class Raid {
   applyHit(u, t, dmg) {
     const def = unitDef(u.type);
     this.damage(t, dmg, u);
+    const cleave = def.cleave && (u.spec && u.spec.cleaveR ? u.spec.cleaveR[u.si] : def.cleave);
+    if (cleave) {                                       // Hachero: el hachazo barre a los de alrededor
+      this.rings.push({ x: t.x, y: t.y, r: cleave * TILE, t: 0, color: '#e8e0d0' });
+      this.units.filter(o => !o.dead && o.team === t.team && o !== t && dist(o, t) <= cleave * TILE)
+        .forEach(o => this.damage(o, this.computeDamage(u, o), u));
+    }
     if (def.splash) {
+      const extra = def.splashBonus ? def.splashBonus[u.tier] : 0;
+      if (extra) this.damage(t, extra, u, '#ffb04a');
       this.rings.push({ x: t.x, y: t.y, r: def.splash * TILE, t: 0, color: '#ff9a3a' });
       this.rings.push({ x: t.x, y: t.y, r: def.splash * TILE * 0.5, t: 0.1, color: '#fff0a0' });
       this.burst(t.x, t.y - 6 * SIZE, '#ffb04a', 16); this.burst(t.x, t.y - 6 * SIZE, '#5a5048', 8);
       this.addShake(0.15); this.sfx('boom');
       this.units.filter(o => !o.dead && o.team === t.team && o !== t && dist(o, t) <= def.splash * TILE)
-        .forEach(o => this.damage(o, this.computeDamage(u, o), u));
+        .forEach(o => this.damage(o, this.computeDamage(u, o) + extra, u));
     }
+    if (def.slowHit) { t.slowUntil = this.time + def.slowHit.dur; t.slowPct = Math.max(t.slowUntil > this.time ? t.slowPct : 0, def.slowHit.pct); }
     if (def.burn) {
       const dps = def.burn.dps[u.tier] + (u.captain || u.epic ? def.burn.epicPlus : 0);
       const dur = def.burn.dur * (u.spec && u.spec.burnMul ? u.spec.burnMul[u.si] : 1);
@@ -798,6 +937,8 @@ class Raid {
   }
   heal(t, amount, from) {
     if (t.dead) return;
+    const hb = unitDef(t.type).healBonus;
+    if (hb) amount *= 1 + hb[t.tier];                   // Cruzado: le sienta mejor la curación
     const h = Math.min(amount, t.maxHp - t.hp);
     if (h <= 0) return;
     t.hp += h; if (from) from.healed += h;
@@ -817,6 +958,13 @@ class Raid {
     this.floaters.push({ x: t.x + rand(-8, 8) * SIZE, y: t.y - 50 * (t.scale / 2), text: fmt(dmg), vx: rand(-30, 30), big: heavy,
       color: color || (t.team === 'ally' ? '#ff8a7a' : heavy ? '#ffd23a' : '#ffffff'), t: 0 });
     this.burst(t.x, t.y - 10 * t.scale, t.team === 'ally' ? '#c03a3a' : '#e8e0d0', 4);
+    const tdef = unitDef(t.type);
+    if (t.hp > 0 && tdef.split && dmg >= tdef.split.min) this.split(t, tdef.split);
+    if (t.hp > 0 && tdef.enrage && !t.enraged && t.hp < t.maxHp * tdef.enrage.at) {     // Licántropo: se enfurece
+      t.enraged = true; t.cd /= 1 + tdef.enrage.atk; t.speed *= 1 + tdef.enrage.move;
+      this.rings.push({ x: t.x, y: t.y, r: 2 * TILE, t: 0, color: '#ff3a3a' }); this.addShake(0.3);
+      this.floaters.push({ x: t.x, y: t.y - 70 * (t.scale / 2), text: '¡Furia!', color: '#ff5a4a', t: 0, big: true });
+    }
     if (t.hp <= 0) {
       t.hp = 0; t.dead = true; t.state = 'idle';
       if (from) from.kills++;
@@ -829,6 +977,19 @@ class Raid {
       else if (t.player || (t.captain && t.team === 'ally')) { this.addShake(0.25); this.freeze = 0.06; }
       this.onDeath(t);
     }
+  }
+
+  /** Gelatina: un golpe fuerte le arranca una gotita que lucha a su lado, y se endurece un momento. */
+  split(t, S) {
+    if ((t.splitCd || 0) > this.time || (t.splits || 0) >= S.max) return;
+    t.splitCd = this.time + S.cd; t.splits = (t.splits || 0) + 1;
+    t.defPct = Math.max(t.defUntil > this.time ? t.defPct : 0, S.def); t.defUntil = this.time + S.dur;
+    const a = Math.random() * Math.PI * 2;
+    let x = t.x + Math.cos(a) * 0.8 * TILE, y = t.y + Math.sin(a) * 0.8 * TILE;
+    if (this.map.blocked(x, y)) { x = t.x; y = t.y; }
+    const o = this.makeUnit(S.type, t.team, x, y, null, t.lvl);
+    o.aggro = true; o.summoner = t; this.units.push(o);
+    this.burst(x, y - 6 * SIZE, '#8aff9a', 8);
   }
 
   onDeath(u) {
@@ -1171,6 +1332,25 @@ function drawArrow(ctx, p) {
     ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
     ctx.fillStyle = '#6a6a74'; ctx.fillRect(-3, -3, 2, 2);
     ctx.fillStyle = Math.sin(performance.now() / 40) > 0 ? '#ffe070' : '#ff7a2a'; ctx.fillRect(2, -8, 3, 3);
+    ctx.restore(); return;
+  }
+  if (p.kind === 'shell') {                      // obús de la Cañonera: parábola alta
+    const lift = Math.sin((p.prog || 0) * Math.PI) * 60 * UI_K;
+    ctx.save(); ctx.translate(p.x, p.y - lift); ctx.scale(UI_K, UI_K);
+    ctx.fillStyle = '#1e1e24'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a7a86'; ctx.fillRect(-3, -4, 3, 2);
+    ctx.restore(); return;
+  }
+  if (p.kind === 'bullet') {                     // bala del Arcabucero: rápida, con estela
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#3a3a40'; ctx.beginPath(); ctx.arc(1, 0, 2.5, 0, 7); ctx.fill();
+    ctx.restore(); return;
+  }
+  if (p.kind === 'bone') {                       // hueso afilado (Hostigador óseo) que gira en el aire
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(performance.now() / 70); ctx.scale(UI_K, UI_K);
+    ctx.strokeStyle = '#eee6cc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke();
+    ctx.fillStyle = '#eee6cc'; [-6, 6].forEach(x => { ctx.beginPath(); ctx.arc(x, -1.5, 2, 0, 7); ctx.arc(x, 1.5, 2, 0, 7); ctx.fill(); });
     ctx.restore(); return;
   }
   if (p.kind === 'fire') {                       // bola de fuego (Jinete sin cabeza)

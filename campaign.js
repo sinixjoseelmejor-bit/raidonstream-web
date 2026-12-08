@@ -20,9 +20,13 @@ const CAMPAIGN_ENEMIES = [
   { type: 'chaman',            weight: 1, from: 4 },
   { type: 'bombardero_goblin', weight: 2, from: 7 },
   { type: 'berserker_orco',    weight: 2, from: 9 },
+  { type: 'hostigador',        weight: 2, from: 3 },
+  { type: 'trol_lava',         weight: 1, from: 6 },
+  { type: 'oso_escarcha',      weight: 1, from: 8 },
+  { type: 'golem_hielo',       weight: 1, from: 10 },
 ];
 // Jefes del nivel 6 y del nivel 12 de cada acto (los actos siguientes repiten la lista)
-const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['bestia', 'nigromante']];
+const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['licantropo', 'nigromante'], ['bestia', 'rey_osario']];
 const bossType = (act, idx) => CAMPAIGN_BOSSES[(act - 1) % CAMPAIGN_BOSSES.length][idx];
 const CABECILLA = 'barbaro';                          // jefe de los niveles normales (bárbaro reforzado)
 
@@ -73,12 +77,11 @@ function rollReward(type, layer, act, rng) {
   if (type === 'boss') return { chest: t >= 10 ? 'oro' : 'plata', coins: (40 + t * 10) * mult, keys: 2 + Math.floor(t / 4) };
   const kinds = ['coins', 'coins', 'keys', 'keys', 'potions', 'cards', 'chest'];
   const k = kinds[Math.floor(rng() * kinds.length)];
-  const chars = Object.keys(TYPES);
   switch (k) {
     case 'coins':   return { coins: (30 + t * 10) * mult };
     case 'keys':    return { keys: (1 + Math.floor(t / 4)) * mult };
     case 'potions': return { potions: (5 + t) * mult };
-    case 'cards':   return { cards: { type: chars[Math.floor(rng() * chars.length)], n: (4 + t * 2) * mult } };
+    case 'cards':   return { cards: { type: randomType(rng), n: (4 + t * 2) * mult } };
     default:        return { chest: type === 'elite' || t >= 10 ? 'plata' : 'madera' };
   }
 }

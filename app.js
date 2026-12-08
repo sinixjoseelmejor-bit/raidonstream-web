@@ -469,7 +469,8 @@ function rollChest(key) {
   const c = ECON.chests[key];
   const items = [];
   const coins = randInt(...c.coins); items.push({ icon: '🪙', img: 'moneda', text: `+${coins} monedas`, apply: () => P.coins += coins });
-  const types = Object.keys(TYPES).sort(() => Math.random() - 0.5).slice(0, c.cardTypes);
+  const types = [];                                   // personajes distintos; los más raros salen menos
+  while (types.length < c.cardTypes) types.push(randomType(Math.random, types));
   let total = randInt(...c.cards);
   types.forEach((t, i) => {
     const n = i === types.length - 1 ? total : randInt(1, Math.max(1, total - (types.length - i - 1)));

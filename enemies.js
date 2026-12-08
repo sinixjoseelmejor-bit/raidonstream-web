@@ -48,6 +48,29 @@ const ENEMY_DEFS = {
   siervo: { name: 'Siervo esqueleto', desc: 'Levantado de los restos por el Nigromante', role: 'melee', undead: true, src: 'Skeleton Warrior Thrall', xl: 'siervo',
     atkSpeed: 1, moveSpeed: 0.75, range: 1, targetRange: 0, priority: [],
     sprite: 'guerrero', tint: '#e8e2c8', alpha: 0.55, scale: 1.8 },
+  // ---- enemigos nuevos (cifras del Excel de enemigos; nombres, aspecto y textos propios) ----
+  hostigador: { name: 'Hostigador óseo', undead: true, desc: 'A distancia: lanza huesos afilados', role: 'ranged', src: 'Skeleton Spear Throwers',
+    ranged: true, projectile: 'bone', atkSpeed: 0.33, moveSpeed: 1, range: 6, targetRange: 6, priority: [],
+    hp: [8, 14, 28, 38, 100], dmg: [2, 3, 7, 9, 26],
+    sprite: 'arquero', tint: '#e8e2c8', alpha: 0.55 },
+  trol_lava: { name: 'Trol de lava', desc: 'Cuerpo a cuerpo lento: sus puñetazos queman y dejan el suelo ardiendo', role: 'melee', src: 'Fire Troll',
+    atkSpeed: 0.33, moveSpeed: 1, range: 1.3, targetRange: 0, priority: [],
+    burn: { dps: [1, 2, 3, 4, 5], epicPlus: 0, dur: 3, r: 0.6 },
+    hp: [41, 76, 144, 207, 529], dmg: [7, 14, 28, 32, 73],
+    sprite: 'guerrero', tint: '#a8401a', alpha: 0.55, scale: 2.4 },
+  oso_escarcha: { name: 'Oso de escarcha', desc: 'Cuerpo a cuerpo: sus zarpazos congelan y ralentizan un 30%', role: 'melee', src: 'Ice Bear',
+    atkSpeed: 1, moveSpeed: 0.9, range: 1, targetRange: 0, priority: [], slowHit: { pct: 0.3, dur: 2 },
+    hp: [60, 110, 190, 240, 480], dmg: [6, 12, 24, 34, 70],
+    sprite: 'guerrero', tint: '#dff2ff', alpha: 0.55, scale: 2.3 },
+  golem_hielo: { name: 'Gólem de hielo', desc: 'Tanque: los disparos rebotan en su hielo', role: 'armored', src: 'Ice Golem',
+    atkSpeed: 1, moveSpeed: 0.9, range: 1, targetRange: 0, priority: [], defVsRanged: [0.2, 0.3, 0.4, 0.5, 0.5],
+    hp: [70, 114, 222, 285, 600], dmg: [5, 8, 12, 18, 28],
+    sprite: 'caballero', tint: '#8ad0ff', alpha: 0.5, scale: 2.4 },
+  // gotita: se desprende de la Gelatina (personaje del jugador) al recibir un golpe fuerte
+  gotita: { name: 'Gotita', desc: 'Un trocito de Gelatina con ganas de pelea', role: 'melee', src: 'Small Blob',
+    atkSpeed: 0.5, moveSpeed: 1.2, range: 1, targetRange: 0, priority: [],
+    hp: [12, 14, 17, 21, 25], dmg: [7, 8, 9, 11, 13],
+    sprite: 'guerrero', tint: '#5ad06a', alpha: 0.6, scale: 1.4 },
 
   // ---- jefes (stats propias: no usan las de capitán) ----
   caudillo: { name: 'Caudillo orco', desc: 'Jefe cuerpo a cuerpo', role: 'melee', src: 'Orc Chieftain', boss: true,
@@ -69,6 +92,16 @@ const ENEMY_DEFS = {
     bossMul: [4, 1.5], debuff: { r: 2, every: 2, dur: 4, pct: 0.4 }, bonusVs: { armored: [0.2, 0.3, 0.4, 0.6, 0.6] },
     atkSpeed: 1.67, moveSpeed: 1, range: 1.1, targetRange: 0, priority: ['armored'],
     sprite: 'guerrero', tint: '#5a3a1a', alpha: 0.6, scale: 3.6 },
+  // jefes nuevos (Excel de jefes)
+  licantropo: { name: 'Licántropo', desc: 'Jefe cuerpo a cuerpo: va a por los de atrás y, por debajo de la mitad de vida, se enfurece', role: 'melee', src: 'Werewolf', boss: true,
+    atkSpeed: 1, moveSpeed: 1.1, range: 1.2, targetRange: 8, priority: ['support', 'ranged'], enrage: { at: 0.5, atk: 0.5, move: 0.4 },
+    hp: [330, 576, 1158, 1554, 3000], dmg: [12, 20, 40, 53, 100],
+    sprite: 'guerrero', tint: '#5a5a6a', alpha: 0.6, scale: 3.4 },
+  rey_osario: { name: 'Rey osario', undead: true, desc: 'Jefe a distancia: lento, pero cada 7 s levanta dos siervos esqueleto a su lado', role: 'support', src: 'Ancient Bonelord', boss: true,
+    ranged: true, projectile: 'necro', atkSpeed: 0.25, moveSpeed: 0.5, range: 7, targetRange: 7, priority: [],
+    summon: { type: 'siervo', every: 7, first: 2, n: 2, max: 14, color: '#7affc0' },
+    hp: [120, 200, 400, 600, 1600], dmg: [6, 9, 21, 27, 50], bossMul: [2, 1],     // ×2 PV: sin eso caía de un par de golpes
+    sprite: 'arquero', tint: '#2a3a2a', alpha: 0.6 },
 };
 
 // Tablas de 30 niveles (interpolando entre los puntos del Excel)
@@ -86,5 +119,8 @@ for (const k in ENEMY_DEFS) {
   if (d.xl) {                                   // tabla completa del Excel de unidades
     const [mh, md] = d.bossMul || [1, 1];
     d.hpTable = XL_STATS[d.xl].hp.map(v => Math.round(v * mh)); d.dmgTable = XL_STATS[d.xl].dmg.map(v => Math.round(v * md * 10) / 10);
-  } else { d.hpTable = expandLevels(d.hp); d.dmgTable = expandLevels(d.dmg); }
+  } else {
+    const [mh, md] = d.bossMul || [1, 1];
+    d.hpTable = expandLevels(d.hp).map(v => Math.round(v * mh)); d.dmgTable = expandLevels(d.dmg).map(v => Math.round(v * md * 10) / 10);
+  }
 }
