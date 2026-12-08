@@ -28,6 +28,7 @@ const mpRemote = () => S.raids.find(r => r.remote) || null;
 
 function mpClose() {
   const ws = MP.ws;
+  chatClear();
   Object.assign(MP, { role: null, ws: null, code: null, online: false, placing: false, nViewers: 0, create: null });
   if (ws) { ws.onclose = null; try { ws.close(1000); } catch { } }
 }
@@ -188,7 +189,7 @@ function mpHostMsg(m) {
   if (m.t === 'welcome') {
     MP.online = true; MP.me = m.name;
     if (MP.create) { mpSend(MP.create); MP.create = null; }
-    mpRenderShare();
+    mpRenderShare(); renderChat();
   } else if (m.t === 'init') {
     const r = mpRemote(); if (!r || r.guest) return;
     mpMirror(r, false);
@@ -204,6 +205,7 @@ function mpHostMsg(m) {
   } else if (m.t === 'state') campStoreServerState(m);     // copia de la partida para guardarla en el perfil
   else if (m.t === 'placed') mpPlaced(m);
   else if (m.t === 'error') toast(esc(m.err), 'err');
+  else if (m.t === 'chat' || m.t === 'chatlog') chatMsg(m);
   else if (m.t === 'replaced') {
     const r = mpRemote();
     mpClose();
@@ -297,7 +299,7 @@ function mpLeave(quiet = false) {
 }
 
 function mpViewerMsg(m, t0) {
-  if (m.t === 'welcome') { MP.me = m.name; }
+  if (m.t === 'welcome') { MP.me = m.name; renderChat(); }
   else if (m.t === 'nohost') {
     const had = !!mpRemote(), code = MP.code;
     mpLeave(true);
@@ -325,7 +327,40 @@ function mpViewerMsg(m, t0) {
     else toast(`📡 Conectado con <b>${esc(m.host)}</b>. Espera a que empiece una raid…`);
   }
   else if (m.t === 'placed') mpPlaced(m);
+  else if (m.t === 'chat' || m.t === 'chatlog') chatMsg(m);
 }
+
+/* ---------------- chat de la raid ---------------- */
+// Pasa por el servidor de la sala: lo ven el streamer y todos los viewers conectados con ese código.
+const CHAT = { list: [], max: 100, lastSent: 0 };
+const chatOnline = () => !!(MP.ws && MP.ws.readyState === 1 && MP.code);
+function chatClear() { CHAT.list = []; renderChat(); }
+function chatMsg(m) {
+  if (m.t === 'chatlog') CHAT.list = (m.list || []).slice(-CHAT.max);
+  else { CHAT.list.push(m.m); if (CHAT.list.length > CHAT.max) CHAT.list.shift(); }
+  renderChat();
+}
+function renderChat() {
+  const log = $('chatLog'); if (!log) return;
+  const on = chatOnline();
+  $('chatInput').disabled = $('chatSend').disabled = !on;
+  $('chatInput').placeholder = on ? 'Escribe un mensaje…' : 'Sin conexión';
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.innerHTML = CHAT.list.length ? CHAT.list.map(c =>
+    `<div class="chat-msg ${c.host ? 'host' : ''} ${c.from === MP.me ? 'me' : ''}"><b>${c.host ? '★ ' : ''}${esc(c.from)}</b>: ${esc(c.text)}</div>`).join('')
+    : `<div class="chat-empty">${on ? 'Aún no hay mensajes. ¡Saluda!'
+      : MP.role === 'viewer' ? 'Conectando con la raid…' : 'Crea un código para viewers y podrás chatear con ellos aquí.'}</div>`;
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+$('chatForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = $('chatInput'), text = inp.value.trim();
+  if (!text || !chatOnline()) return;
+  if (Date.now() - CHAT.lastSent < 1000) { toast('Espera un segundo entre mensajes.', 'err'); return; }
+  CHAT.lastSent = Date.now();
+  mpSend({ t: 'chat', text: text.slice(0, 200) });
+  inp.value = '';
+});
 
 /* ---------------- colocar unidades (streamer y viewers) ---------------- */
 /** Pide al servidor colocar una unidad: él decide (cupo, zona, fase). */

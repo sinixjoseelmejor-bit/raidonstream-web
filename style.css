@@ -68,11 +68,11 @@ input { background: #151820; border: 1px solid #353a48; color: #e8e4d8; border-r
 .tab.add { background: none; border: 1px dashed #444b5e; }
 .tab-phase { font-size: 11px; margin-left: 4px; }
 .tab-phase.prep { color: #7fd17f; } .tab-phase.battle { color: #ff7a5a; } .tab-phase.result { color: #9a968a; }
-.raidwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
+.raidwrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
 .stage { display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0; min-height: 0; overflow: hidden; }
 #game { width: 100%; max-height: 100%; aspect-ratio: 16 / 9; flex: none; image-rendering: pixelated;   /* tamaño exacto: fitGameCanvas (app.js) */
   border-radius: 10px; box-shadow: 0 8px 30px #0008; cursor: crosshair; }
-.raidside { background: #1b1e26; border-left: 1px solid #2a2e39; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.raidside { background: #1b1e26; border-right: 1px solid #2a2e39; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .raidside h3 { margin: 0; color: #f3c45a; }
 .raidside h4 { margin: 8px 0 0; }
 .status-box { background: #222631; border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.4; }
@@ -599,3 +599,39 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 /* barra de arriba apretada (la cartera tiene 5 contadores): menos relleno y, si no cabe, solo iconos */
 @media (max-width: 1500px) { .topbar nav button { padding: 4px 6px 4px 4px; font-size: 13px; } .wallet { gap: 4px; } }
 @media (max-width: 1440px) { .topbar nav button { font-size: 0; gap: 0; padding: 4px; } }
+
+/* ---------- Raid: botones arriba y chat a la derecha ---------- */
+.rs-actions { display: flex; flex-direction: column; gap: 6px; }
+.raidchat { background: #1b1e26; border-left: 1px solid #2a2e39; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.raidchat h3 { margin: 0; color: #f3c45a; font-size: 15px; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; background: #15171e; border-radius: 8px; padding: 8px; font-size: 13px; line-height: 1.35;
+  display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.chat-log .chat-msg b { color: #8fc4ff; }
+.chat-log .chat-msg.host b { color: #f3c45a; }
+.chat-log .chat-msg.me b { color: #7fd17f; }
+.chat-log .chat-empty { color: #8a8678; font-size: 12px; margin: auto 0; text-align: center; }
+.chat-form { display: flex; gap: 6px; }
+.chat-form input { flex: 1; min-width: 0; background: #262a35; border: 1px solid #3a4050; border-radius: 6px; color: #eee; padding: 7px 9px; }
+.chat-form input:disabled, .chat-form button:disabled { opacity: .5; }
+.chat-form .btn { padding: 6px 12px; }
+@media (max-width: 1400px) { .raidwrap { grid-template-columns: 270px minmax(0, 1fr) 240px; } }
+@media (max-width: 1100px) { .raidwrap { grid-template-columns: 250px minmax(0, 1fr); } .raidchat { display: none; } }
+
+/* ---------- Raid: todo el panel cabe en pantalla; solo se desplaza la lista de personajes ---------- */
+.raidside { overflow: hidden; gap: 6px; padding: 10px 12px; }
+.raidside > * { flex: none; }
+.raidside h3 { font-size: 16px; }
+.raidside h4 { margin: 2px 0 0; }
+#rsInfo { font-size: 11px; line-height: 1.3; }
+.raidside .share-box { gap: 4px; padding: 4px; }
+.raidside .share-code { font-size: 26px; letter-spacing: 6px; }
+.raidside .status-box { font-size: 12px; padding: 7px 9px; line-height: 1.35; }
+.rs-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.rs-actions .check { grid-column: 1 / -1; font-size: 12px; }
+.rs-actions .check.plain { grid-column: auto; }
+.rs-actions .btn { font-size: 12px; padding: 6px 8px; line-height: 1.2; }
+#rsPick { flex: 1 1 0; min-height: 90px; overflow-y: auto; overflow-x: hidden; align-content: start; padding: 2px 4px 2px 0; scrollbar-width: thin; }
+.rs-actions .btn, .raidside .share-open { white-space: normal; }
+.raidside .share-box .share-open + .muted { display: none; }
+.raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.raidside .pickcard b, .raidside .pickcard span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

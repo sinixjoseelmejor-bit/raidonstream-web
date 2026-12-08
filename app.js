@@ -299,7 +299,7 @@ function renderRaidScreen() {
   $('rsEpic').checked = S.epic;
   const epics = r.roster.filter(u => u.owner === myName(r) && u.epic).length;
   $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions} · ${epics}/${EPIC_PER_RAID} en esta raid)`;
-  mpRenderShare();
+  mpRenderShare(); renderChat();
   tickRaidSide();
 }
 // ¿Puede el jugador colocar otra unidad en esta raid?
@@ -333,7 +333,8 @@ function tickRaidSide() {
     $('rsPlayers').textContent = `${r.playerCount}`;
     $('rsAuto').disabled = !canPlace(r);
     $('rsStart').disabled = r.phase !== 'prep' || !placed.length;
-    $('rsBack').textContent = r.phase === 'result' ? '🗺 Volver al mapa de campaña' : '🏳 Abandonar y volver al mapa';
+    $('rsBack').textContent = r.phase === 'result' ? '🗺 Volver al mapa' : '🏳 Abandonar';
+    $('rsBack').title = r.phase === 'result' ? 'Volver al mapa de campaña' : 'Abandonar (se guarda) y volver al mapa';
     document.querySelectorAll('.tab-phase').forEach(el => { el.textContent = `${PHASE[r.phase]} ${fmtTime(r.timer)}`; el.className = 'tab-phase ' + r.phase; });
     return;
   }
@@ -417,8 +418,16 @@ function fitGameCanvas() {
   const w = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (w <= 0 || h <= 0) return;
-  const k = Math.min(w / W, h / H);
-  cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px';
+  const k = Math.min(w / W, h / H), cw = Math.floor(W * k), ch = Math.floor(H * k);
+  cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  // Se dibuja a la resolución real de la pantalla (no a 1280×720 ampliado, que se veía borroso).
+  // El juego sigue usando coordenadas 1280×720: la escala va en la transformación del contexto.
+  const dpr = window.devicePixelRatio || 1, cap = 3840 / cw / dpr;                 // tope de 4K por rendimiento
+  const bw = Math.round(cw * dpr * Math.min(1, cap)), bh = Math.round(ch * dpr * Math.min(1, cap));
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }   // (cambiar el tamaño borra el contexto)
+  const g = cv.getContext('2d');
+  g.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+  g.imageSmoothingEnabled = false;
 }
 new ResizeObserver(fitGameCanvas).observe(canvas.parentElement);
 addEventListener('resize', fitGameCanvas);

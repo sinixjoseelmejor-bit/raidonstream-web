@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RaidOnStream</title>
-<link rel="stylesheet" href="style.css?v=20261208203525">
+<link rel="stylesheet" href="style.css?v=20261208204808">
 </head>
 <body>
 <header class="topbar">
@@ -61,21 +61,31 @@
 <section class="screen hidden" id="scr-raid">
   <div class="raidtabs" id="raidTabs"></div>
   <div class="raidwrap">
-    <div class="stage"><canvas id="game" width="1280" height="720"></canvas></div>
     <aside class="raidside">
       <h3 id="rsCaptain"></h3>
       <div class="muted small" id="rsInfo"></div>
       <div class="muted small">Jugadores: <b id="rsPlayers"></b></div>
       <div class="share-box hidden" id="rsShare"></div>
       <div class="status-box" id="rsStatus"></div>
+      <div class="rs-actions">
+        <label class="check"><input type="checkbox" id="rsEpic"> <span id="rsEpicLabel"></span></label>
+        <button class="btn" id="rsAuto" title="Colocar en posición aleatoria">🎲 Al azar</button>
+        <button class="btn primary only-camp" id="rsStart" title="Empezar la batalla ya">⚔ ¡Empezar!</button>
+        <label class="check plain" title="Mostrar el terreno (lógica)"><input type="checkbox" id="rsCells"> Terreno</label>
+        <button class="btn danger only-online" id="rsLeave" title="Salir de esta raid">🚪 Salir</button>
+        <button class="btn only-camp" id="rsBack">🗺 Volver al mapa</button>
+      </div>
       <h4>Tu unidad</h4>
       <div class="pick" id="rsPick"></div>
-      <label class="check"><input type="checkbox" id="rsEpic"> <span id="rsEpicLabel"></span></label>
-      <button class="btn" id="rsAuto">Colocar en posición aleatoria</button>
-      <button class="btn primary only-camp" id="rsStart">⚔ ¡Empezar la batalla ya!</button>
-      <label class="check plain"><input type="checkbox" id="rsCells"> Mostrar terreno (lógica)</label>
-      <button class="btn danger only-online" id="rsLeave">Salir de esta raid</button>
-      <button class="btn only-camp" id="rsBack">🗺 Volver al mapa de campaña</button>
+    </aside>
+    <div class="stage"><canvas id="game" width="1280" height="720"></canvas></div>
+    <aside class="raidchat">
+      <h3>💬 Chat de la raid</h3>
+      <div class="chat-log" id="chatLog" aria-live="polite"></div>
+      <form class="chat-form" id="chatForm" autocomplete="off">
+        <input id="chatInput" maxlength="200" placeholder="Escribe un mensaje…">
+        <button class="btn primary" id="chatSend" title="Enviar">➤</button>
+      </form>
     </aside>
   </div>
 </section>
@@ -151,16 +161,16 @@
 <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toasts"></div>
 
-<script src="juice.js?v=20261208203525"></script>
-<script src="icons.js?v=20261208203525"></script>
-<script src="stats.js?v=20261208203525"></script>
-<script src="enemies.js?v=20261208203525"></script>
-<script src="engine.js?v=20261208203525"></script>
-<script src="map.js?v=20261208203525"></script>
-<script src="cofres.js?v=20261208203525"></script>
-<script src="app.js?v=20261208203525"></script>
-<script src="campaign.js?v=20261208203525"></script>
-<script src="twitch.js?v=20261208203525"></script>
-<script src="multi.js?v=20261208203525"></script>
+<script src="juice.js?v=20261208204808"></script>
+<script src="icons.js?v=20261208204808"></script>
+<script src="stats.js?v=20261208204808"></script>
+<script src="enemies.js?v=20261208204808"></script>
+<script src="engine.js?v=20261208204808"></script>
+<script src="map.js?v=20261208204808"></script>
+<script src="cofres.js?v=20261208204808"></script>
+<script src="app.js?v=20261208204808"></script>
+<script src="campaign.js?v=20261208204808"></script>
+<script src="twitch.js?v=20261208204808"></script>
+<script src="multi.js?v=20261208204808"></script>
 </body>
 </html>
