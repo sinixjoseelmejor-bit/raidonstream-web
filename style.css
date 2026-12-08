@@ -577,3 +577,9 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .charcard.locked .status-box { margin-top: 10px; text-align: left; }
 .lock-badge { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .lock-badge img { image-rendering: pixelated; }
+
+/* ---------- Lobby sin raids ---------- */
+.lobby-empty { grid-column: 1 / -1; max-width: 620px; margin: 30px auto; text-align: center; padding: 20px 28px; }
+.lobby-empty h3 { margin: 0 0 8px; color: #f3c45a; }
+.lobby-empty p { margin: 8px 0; line-height: 1.5; }
+.lobby-empty .btn { margin: 10px 0 6px; }

@@ -30,6 +30,9 @@ const ECON = {
   upgradeCoins: L => Math.round(10 * L * L),
 };
 
+// Raids de prueba con streamers NPC (desactivadas: ahora las raids las crean streamers de verdad con un código).
+// Pon DEMO_RAIDS = true para volver a verlas en el lobby.
+const DEMO_RAIDS = false;
 const CAPTAINS = [
   { captain: 'CapitanaNyx',  difficulty: 1,  maxPlayers: 10 },
   { captain: 'Torvo_Live',   difficulty: 2,  maxPlayers: 12 },
@@ -160,7 +163,18 @@ $('playerName').addEventListener('change', e => {
 function renderLobby() {
   $('slotInfo').innerHTML = `Estás en <b>${S.joined.length}/${P.slots}</b> raids` +
     (P.slots < ECON.slotsBase + ECON.slotCost.length ? ` · <button class="btn tiny" data-go="tienda">Desbloquear más espacios</button>` : '');
-  $('raidList').innerHTML = S.raids.filter(r => !r.campaign).map(r => {
+  const list = S.raids.filter(r => !r.campaign);
+  $('slotInfo').classList.toggle('hidden', !list.length);
+  if (!list.length) {
+    $('raidList').innerHTML = `<div class="lobby-empty status-box">
+      <h3>No hay raids abiertas ahora mismo</h3>
+      <p>Las raids las crea tu streamer en su directo. Pídele el <b>código</b> o abre el <b>enlace</b> que comparta.</p>
+      <button class="btn primary" data-mp="join-dialog"><img class="ico px" src="assets/ui/espacio_raid.png" width="32" height="32" alt=""> Unirse con un código</button>
+      <p class="muted small">¿Eres streamer? Entra en <b>Campaña</b>, elige un nivel y pulsa <b>📡 Crear código para viewers</b>.</p>
+    </div>`;
+    renderWallet(); return;
+  }
+  $('raidList').innerHTML = list.map(r => {
     const joined = S.joined.includes(r.id);
     const mine = r.roster.filter(u => u.player).length;
     return `<div class="raidcard ${joined ? 'joined' : ''}" data-id="${r.id}">
@@ -637,7 +651,7 @@ function loop(now) {
 (async function init() {
   try { await Promise.all([loadSprites(), loadMapAssets()]); }
   catch (err) { document.body.innerHTML = `<p style="padding:20px">⚠ ${esc(err.message)}. Abre el juego con un servidor local (ver README).</p>`; return; }
-  S.raids = CAPTAINS.map((c, i) => {
+  S.raids = (DEMO_RAIDS ? CAPTAINS : []).map((c, i) => {
     const r = new Raid({ id: i + 1, ...c });
     r.advancePrep(rand(0, r.launchAt - 60));  // que no empiecen todas a la vez
     r.onEnd = onRaidEnd;
