@@ -330,8 +330,8 @@ $('rsStart').onclick = () => {
 };
 $('rsBack').onclick = () => {
   const r = curRaid(); if (!r || !r.campaign) return;
-  if (r.phase !== 'result' && !confirm('¿Abandonar este nivel? No recibirás la recompensa.')) return;
   leaveCampaignRaid();
+  if (r.phase !== 'result') toast('💾 Raid guardada. Puedes continuarla desde el mapa cuando quieras.');
 };
 $('rsCells').addEventListener('change', e => { S.showCells = e.target.checked; });
 $('rsAuto').onclick = () => placeMine(null, null);

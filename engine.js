@@ -376,6 +376,42 @@ class Raid {
 
   sfx(name) { if (Juice.isVisible(this)) Juice.sfx(name); }
 
+  /** Estado completo de la partida para guardarlo (campaña: continuar otro día). Las referencias entre
+   *  unidades (objetivo, invocador...) se guardan como ids. Los efectos visuales no se guardan. */
+  saveState() {
+    const ref = u => (u ? u.id : null);
+    const keep = new Set(this.roster);
+    return {
+      v: 1, phase: this.phase, timer: this.timer, prepTotal: this.prepTotal, time: this.time, round: this.round,
+      difficulty: this.difficulty, firstAt: this.firstAt, npcQueue: this.npcQueue || [],
+      units: this.units.filter(u => !u.dead || keep.has(u)).map(u => ({ ...u, target: ref(u.target), summoner: ref(u.summoner),
+        burnFrom: ref(u.burnFrom), spec: u.specKey || null, state: u.dead ? 'idle' : u.state === 'attack' ? 'idle' : u.state })),
+      roster: this.roster.map(u => u.id),
+      projectiles: this.projectiles.map(p => ({ ...p, target: ref(p.target), from: ref(p.from) })),
+      fires: this.fires.map(f => ({ ...f, from: ref(f.from) })),
+      corpses: this.corpses,
+    };
+  }
+  /** Recupera una partida guardada con saveState (sobre una raid recién creada con la misma campaña). */
+  loadState(st) {
+    const byId = new Map(st.units.map(u => [u.id, u]));
+    const get = id => (id == null ? null : byId.get(id) || null);
+    st.units.forEach(u => {
+      u.target = get(u.target); u.summoner = get(u.summoner); u.burnFrom = get(u.burnFrom);
+      u.spec = u.spec && SPECS[u.type] ? SPECS[u.type][u.spec] || null : null;
+      u.hpShow = u.hp; u.spawnT = null; u.hitT = 0; u.flash = 0;
+    });
+    Object.assign(this, { phase: st.phase, timer: st.timer, prepTotal: st.prepTotal, time: st.time, round: st.round,
+      difficulty: st.difficulty, firstAt: st.firstAt || {}, npcQueue: st.npcQueue || [] });
+    this.units = st.units;
+    this.roster = st.roster.map(get).filter(Boolean);
+    this.projectiles = st.projectiles.map(p => ({ ...p, target: get(p.target), from: get(p.from) })).filter(p => p.target && p.from);
+    this.fires = st.fires.map(f => ({ ...f, from: get(f.from) }));
+    this.corpses = st.corpses || [];
+    this.fields = {}; this.fieldT = 0; this.bannerT = 99;
+    uid = Math.max(uid, ...st.units.map(u => u.id + 1));       // las unidades nuevas no repiten id
+  }
+
   /** "Foto" del estado para mandarla por la red (la saca el servidor; los clientes la dibujan con applySnap).
    *  unidad: [id, tipo, aliada, x, y, pv, pvMax, estado, dir, muerta, dueño, nivel, flags, animT, daño+curación]
    *  flags: 1 épica · 2 capitán · 4 jefe · 8 está en la lista de jugadores (roster).
@@ -421,7 +457,7 @@ class Raid {
     const extra = spec && spec.extraRange ? spec.extraRange[si] : 0;
     const thrower = !!(spec && spec.throwRange);
     const u = {
-      id: uid++, type, team, x, y, owner, lvl, boss, captain, epic, spec, si, player: !!opts.player,
+      id: uid++, type, team, x, y, owner, lvl, boss, captain, epic, spec, specKey: spec ? opts.spec : null, si, player: !!opts.player,
       role: thrower ? 'ranged' : b.role, maxHp: hp, atk: dmg, baseAtk: dmg,
       range: (baseRange + extra) * TILE + 4 * SIZE, targetRange: (b.targetRange + extra) * TILE,
       speed: b.moveSpeed * MOVE_PX * (boss && !b.boss ? 0.8 : 1) * (1 + (spec && spec.speedMul ? spec.speedMul[si] : 0)),

@@ -214,7 +214,9 @@ function renderCampNode() {
   n.enemies.forEach(e => {
     const name = e.boss ? `👑 ${e.name}${e.name === 'Cabecilla' ? ` (${ENEMY_DEFS[e.type].name})` : ''}` : ENEMY_DEFS[e.type].name;
     (counts[name] ||= { n: 0, type: e.type }).n++; });
-  const active = campRaid();
+  const active = campRaid(), live = st.live;
+  const liveHere = live && live.node === n.id;
+  const liveTxt = live && (live.state ? (live.state.phase === 'battle' ? `batalla · quedan ${mmss(live.state.timer)}` : 'preparación') : 'preparación');
   $('campNode').innerHTML = `
     <h3>${NODE_TYPES[n.type].icon} Nivel ${n.layer} · ${NODE_TYPES[n.type].name}</h3>
     <canvas id="campPreview" width="320" height="180"></canvas>
@@ -225,6 +227,8 @@ function renderCampNode() {
     <h4>Recompensa</h4><div class="reward-box">${rewardText(n.reward)}</div>
     ${done ? '<div class="gold">✔ Superado</div>'
       : active ? `<button class="btn primary" data-go-camp-raid>Volver a la raid en curso</button>`
+      : liveHere ? `<button class="btn primary" data-start-node="${n.id}">▶ Continuar la raid</button><div class="muted small">Guardada en ${liveTxt}</div>`
+      : live ? `<button class="btn primary" disabled>🔒 Termina antes la raid del nivel ${c.byId[live.node].layer}</button>`
       : `<button class="btn primary" data-start-node="${n.id}" ${avail ? '' : 'disabled'}>${avail ? '⚔ Empezar raid' : '🔒 Bloqueado'}</button>`}`;
   const pc = $('campPreview').getContext('2d'); pc.imageSmoothingEnabled = false;
   pc.drawImage(map.canvas, 0, 0, 320, 180);
@@ -240,19 +244,41 @@ $('campNode').addEventListener('click', e => {
   const b = e.target.closest('[data-start-node]'); if (b) startCampaignNode(b.dataset.startNode);
 });
 $('campReset').onclick = () => {
-  if (campRaid()) { toast('Termina o abandona la raid en curso primero.', 'err'); return; }
-  if (!confirm('¿Empezar una campaña nueva? Perderás el progreso del acto actual.')) return;
+  if (campRaid()) { toast('Vuelve antes al mapa desde la raid en curso.', 'err'); return; }
+  if (!confirm('¿Empezar una campaña nueva? Perderás el progreso del acto actual' + (P.campaign && P.campaign.live ? ' y la raid guardada.' : '.'))) return;
   P.campaign = null; S.campSel = null; persist(); renderCampaign();
 };
 
+// ---------- Raid de campaña guardada ----------
+// El nivel en curso se guarda en el perfil (P.campaign.live) para continuarlo en otro momento u otro día.
+// Solo se pierde si se pierde la batalla: entonces la campaña empieza de cero.
+function saveCampaignRaid() {
+  const r = campRaid();
+  if (!r || !P.campaign || r.campaign.act !== P.campaign.act || r.phase === 'result') return;
+  if (r.remote) {             // se jugaba en el servidor: se guardan tus unidades y el nivel vuelve a la preparación
+    P.campaign.live = { node: r.campaign.node, state: null,
+      units: r.roster.filter(u => u.player).map(u => ({ type: u.type, level: u.lvl, epic: !!u.epic, captain: !!u.captain, x: u.x, y: u.y })) };
+  } else P.campaign.live = { node: r.campaign.node, state: r.saveState() };
+  persist();
+}
+setInterval(() => { if (campRaid()) saveCampaignRaid(); }, 3000);
+window.addEventListener('pagehide', saveCampaignRaid);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveCampaignRaid(); });
+
 function startCampaignNode(id) {
   const c = ensureCampaign(), n = c.byId[id];
-  if (!availableNodes().includes(id) || campRaid()) return;
+  const live = P.campaign.live && P.campaign.live.node === id ? P.campaign.live : null;
+  if (P.campaign.live && !live) return;                  // hay otra raid guardada: primero esa
+  if ((!live && !availableNodes().includes(id)) || campRaid()) return;
   const r = new Raid({ id: 'camp', captain: P.name, difficulty: n.diff.lvl, maxPlayers: 12,
     campaign: { node: id, act: P.campaign.act, mapSeed: n.mapSeed, enemies: n.enemies, npc: [3, 7],
       title: `Nivel ${n.layer} · ${NODE_TYPES[n.type].name}` } });
   r.timer = CAMPAIGN.prepTime;
   r.onEnd = onRaidEnd;
+  if (live && live.state) r.loadState(live.state);      // sigue justo donde se quedó
+  else if (live) live.units.forEach(u => r.addUnit({ owner: P.name, type: u.type, level: u.level, spec: P.chars[u.type].spec,
+    x: u.x, y: u.y, epic: u.epic, captain: u.captain, player: true }));
+  if (live) toast(r.phase === 'battle' ? '▶ Continúa la batalla donde la dejaste.' : '▶ Continúa la preparación donde la dejaste.');
   S.raids.push(r);
   if (MP.role === 'host') mpToServer(r);        // la sala sigue abierta: el nivel se juega en el servidor y los viewers pasan a él
   openRaid(r.id);
@@ -260,7 +286,13 @@ function startCampaignNode(id) {
 
 function onCampaignEnd(r, win) {
   const st = P.campaign, c = ensureCampaign(), n = c.byId[r.campaign.node];
-  if (!win) { toast(`💀 Derrota en el nivel ${n.layer}. Puedes reintentarlo desde el mapa.`, 'err'); return; }
+  delete st.live;
+  if (!win) {                // perder una raid reinicia la campaña desde el principio
+    P.stats.raids++;
+    P.campaign = null; S.campSel = null; persist();
+    toast(`💀 Derrota en el nivel ${n.layer}. La campaña empieza de nuevo desde el acto 1.`, 'err');
+    return;
+  }
   st.done.push(n.id); st.at = n.id;
   P.stats.raids++; P.stats.wins++;
   const rw = n.reward, items = [];
@@ -282,6 +314,7 @@ function onCampaignEnd(r, win) {
 }
 
 function leaveCampaignRaid() {
+  saveCampaignRaid();        // si el nivel no ha terminado, queda guardado para continuarlo
   if (MP.role === 'host' && S.raids.some(r => r.campaign && r.remote && !r.guest)) mpSend({ t: 'drop' });   // los viewers esperan el siguiente nivel
   S.raids = S.raids.filter(r => !r.campaign || r.guest);
   S.current = null;
