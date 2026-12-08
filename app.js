@@ -8,7 +8,8 @@ const ECON = {
   start: { coins: 25, keys: 0, potions: 0 },
   slotsBase: 3,                       // raids a la vez
   slotCost: [50, 150],                // desbloquear el 4.º y el 5.º espacio
-  epicCost: 5,                        // pociones para desplegar una unidad épica
+  epicCost: 5,                        // pociones para desplegar una unidad épica (como mucho EPIC_PER_RAID por raid)
+  potionMax: 100,                     // máximo de pociones que se pueden tener
   cardsPerWin: 1,                     // cartas por cada unidad tuya en una raid ganada (1 pergamino)
   shop: [
     { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 25 },
@@ -100,7 +101,12 @@ function migrateEcon(p) {
 function loadProfile() {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; migrateEcon(p); return p; }
+    if (p) {
+      for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null };
+      migrateEcon(p);
+      p.potions = Math.min(p.potions || 0, ECON.potionMax);     // tope de pociones
+      return p;
+    }
   } catch { /* perfil dañado: empezar de cero */ }
   // perfil nuevo (v3 reinicia progreso y desbloqueos); del anterior solo se conservan el nombre y la cuenta de Twitch
   const p = newProfile();
@@ -257,7 +263,7 @@ function leaveRaid(id) {
   renderWallet();
   if (S.screen === 'raid') S.joined.length ? openRaid(S.joined[0]) : go('lobby'); else renderLobby();
 }
-function openRaid(id) { S.current = id; go('raid'); }
+function openRaid(id) { S.current = id; go('raid'); fitGameCanvas(); }
 
 // ---------- Pantalla de raid ----------
 const canvas = $('game'), ctx = canvas.getContext('2d');
@@ -291,7 +297,8 @@ function renderRaidScreen() {
     <div class="pickcard ${S.pick === t ? 'sel' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
-  $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions})`;
+  const epics = r.roster.filter(u => u.owner === myName(r) && u.epic).length;
+  $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions} · ${epics}/${EPIC_PER_RAID} en esta raid)`;
   mpRenderShare();
   tickRaidSide();
 }
@@ -381,6 +388,9 @@ const campCaptainPlaced = r => r.roster.some(u => u.player && u.captain);
 function placeMine(x, y) {
   const r = curRaid(); if (!r) return;
   if (!isUnlocked(S.pick)) { toast(`${TYPES[S.pick].name} está bloqueado.`, 'err'); return; }
+  if (S.epic && r.roster.filter(u => u.owner === myName(r) && u.epic).length >= EPIC_PER_RAID) {
+    toast(`Ya tienes ${EPIC_PER_RAID} unidades épicas en esta raid: las demás serán normales.`, 'err'); S.epic = false; renderRaidScreen(); return;
+  }
   if (S.epic && P.potions < ECON.epicCost) { toast(`Necesitas ${ECON.epicCost} pociones para una unidad épica.`, 'err'); Juice.shake($('wPotions').parentNode); return; }
   const c = P.chars[S.pick];
   if (r.remote) { mpPlace(x, y); return; }
@@ -400,6 +410,18 @@ function placeMine(x, y) {
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
   if (S.screen === 'lobby') renderLobby();
 }
+/* El tablero mide siempre 16:9: en pantallas anchas o altas, CSS solo (aspect-ratio + max-height) lo deformaba
+   y los clics caían fuera de sitio. Se calcula aquí el tamaño exacto que cabe en el hueco. */
+function fitGameCanvas() {
+  const cv = $('game'), st = cv.parentElement, cs = getComputedStyle(st);
+  const w = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const h = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (w <= 0 || h <= 0) return;
+  const k = Math.min(w / W, h / H);
+  cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px';
+}
+new ResizeObserver(fitGameCanvas).observe(canvas.parentElement);
+addEventListener('resize', fitGameCanvas);
 function canvasPos(e) {
   const r = canvas.getBoundingClientRect();
   const scale = Math.min(r.width / W, r.height / H);
@@ -427,7 +449,10 @@ function raidRewards(r, win) {
     for (const [t, n] of Object.entries(per)) { giveCards(t, n); lines.push(`+${n} ${cardWord(n)} de ${TYPES[t].name}`); }
     const b = r.campaign && r.campaign.bonus;
     if (b) {
-      if (b.potions) { P.potions += b.potions; fly.potions = b.potions; lines.push(`+${b.potions} 🧪`); }
+      if (b.potions) {
+        const k = addPotions(b.potions); fly.potions = k;
+        lines.push(k ? `+${k} 🧪${k < b.potions ? ` (máx. ${ECON.potionMax})` : ''}` : `🧪 al máximo (${ECON.potionMax})`);
+      }
       if (b.keys) { P.keys += b.keys; fly.keys = b.keys; lines.push(`+${b.keys} 🔑`); }
       if (b.rare) cardItems(b.rare, 'Rare', Math.random).forEach(c => { giveCards(c.type, c.n); lines.push(`+${c.n} ${cardWord(c.n)} de ${TYPES[c.type].name}`); });
     }
@@ -547,7 +572,16 @@ const cardWord = n => n === 1 ? 'carta' : 'cartas';
 function rollChest(key) {
   return rollChestLoot(key).map(it => it.kind === 'cards'
     ? { type: it.type, text: `+${it.n} ${cardWord(it.n)} de ${TYPES[it.type].name}`, apply: () => giveCards(it.type, it.n) }
+    : it.kind === 'potions' ? potionItem(it.n)
     : { ...LOOT_UI[it.kind], kind: it.kind, n: it.n, text: `+${it.n} ${LOOT_UI[it.kind].word}`, apply: () => { P[it.kind] += it.n; } });
+}
+/** Pociones: como mucho ECON.potionMax; lo que sobra se pierde. Devuelve las que caben. */
+const potionRoom = () => Math.max(0, ECON.potionMax - P.potions);
+function addPotions(n) { const k = Math.min(n, potionRoom()); P.potions += k; return k; }
+function potionItem(n) {
+  const k = Math.min(n, potionRoom());
+  const text = !k ? `Pociones al máximo (${ECON.potionMax})` : `+${k} pociones${k < n ? ` (máx. ${ECON.potionMax})` : ''}`;
+  return { ...LOOT_UI.potions, kind: 'potions', n: k, text, apply: () => addPotions(k) };
 }
 /** Cola de cofres ganados: se abren de uno en uno (al cerrar uno, el siguiente). */
 const CHEST_QUEUE = [];
@@ -639,6 +673,8 @@ function flyRewards(from, { coins = 0, keys = 0, potions = 0 }, held = false) {
 }
 
 // ---------- Tienda ----------
+/** Las pociones no se venden si pasarías del máximo. */
+const shopFull = it => !!it.give.potions && P.potions + it.give.potions > ECON.potionMax;
 function renderShop() {
   const nextSlot = P.slots - ECON.slotsBase;
   const slotItem = nextSlot < ECON.slotCost.length
@@ -648,7 +684,8 @@ function renderShop() {
     : `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>Espacios de raid</h3><div class="muted small">¡Tienes el máximo (${P.slots})!</div></div>`;
   $('shopList').innerHTML = slotItem + ECON.shop.map(it => `
     <div class="shopcard"><div class="big-icon">${ico(it.icon, 96)}</div><h3>${it.name}</h3>
-      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('');
+      ${shopFull(it) ? `<div class="muted small">Máximo ${ECON.potionMax} 🧪 · tienes ${P.potions}</div>` : ''}
+      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost && !shopFull(it) ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('');
   $('shopCards').innerHTML = cardOffers().map(o => {
     const sold = P.shopBought.ids.includes(o.id), b = TYPES[o.type], rar = RARITY[b.rarity];
     return `<div class="shopcard ${sold ? 'sold' : ''}"><div class="big-icon">${portrait(o.type, 96)}</div>
@@ -686,7 +723,7 @@ $('shopList').addEventListener('click', e => {
   const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]');
   if (b) {
     const it = ECON.shop.find(x => x.id === b.dataset.buy);
-    if (P.coins < it.cost) return;
+    if (P.coins < it.cost || shopFull(it)) return;
     P.coins -= it.cost; renderWallet();
     for (const k in it.give) P[k] += it.give[k];
     Juice.burstEl(b, { n: 24, speed: 300 }); Juice.sfx('buy'); Juice.bump(b.closest('.shopcard'));

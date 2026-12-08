@@ -23,6 +23,7 @@ const PREP_TIME = PREP_ONLINE;  // preparación de una raid de campaña (s)
 const LAUNCH_MIN = 5 * 60;
 const VIEWER_FIRST = 1;
 const VIEWER_EVERY = 5 * 60;
+const EPIC_PER_RAID = 3;        // unidades épicas (con pociones) que puede colocar cada jugador en una raid
 const NPC_JOIN_WINDOW = 40;     // campaña: los viewers NPC entran en los primeros segundos
 const BATTLE_TIME = 120;        // duración máxima de la batalla
 const RESULT_TIME = 10;         // segundos mostrando el resultado antes de la siguiente raid
@@ -496,7 +497,9 @@ class Raid {
     if (captain) {                      // el streamer coloca una sola unidad Capitán (nunca épica)
       if (this.roster.some(u => u.owner === owner && u.captain)) return 'Ya colocaste a tu Capitán.';
       epic = false;
-    } else {                            // viewers (y el streamer tras su Capitán): 1 al entrar y 1 más cada 5 min
+    } else {
+      if (epic && this.roster.filter(u => u.owner === owner && u.epic).length >= EPIC_PER_RAID)
+        return `Ya tienes ${EPIC_PER_RAID} unidades épicas en esta raid.`;                            // viewers (y el streamer tras su Capitán): 1 al entrar y 1 más cada 5 min
       this.join(owner);
       const n = this.unitsOf(owner);
       if (!n && !this.isStreamer(owner) && this.viewerCount >= this.maxPlayers) return 'La raid está llena.';
