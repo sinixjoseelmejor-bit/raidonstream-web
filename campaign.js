@@ -255,13 +255,23 @@ $('campReset').onclick = () => {
 function saveCampaignRaid() {
   const r = campRaid();
   if (!r || !P.campaign || r.campaign.act !== P.campaign.act || r.phase === 'result') return;
-  if (r.remote) {             // se jugaba en el servidor: se guardan tus unidades y el nivel vuelve a la preparación
+  if (r.remote && r.srvState) P.campaign.live = { node: r.campaign.node, state: r.srvState };   // última copia del servidor
+  else if (r.remote) {        // aún no ha llegado ninguna copia: se guardan tus unidades y el nivel vuelve a la preparación
     P.campaign.live = { node: r.campaign.node, state: null,
       units: r.roster.filter(u => u.player).map(u => ({ type: u.type, level: u.lvl, epic: !!u.epic, captain: !!u.captain, x: u.x, y: u.y })) };
   } else P.campaign.live = { node: r.campaign.node, state: r.saveState() };
   persist();
 }
 setInterval(() => { if (campRaid()) saveCampaignRaid(); }, 3000);
+
+/** Con la sala abierta el nivel se juega en el servidor, que manda cada pocos segundos una copia de la partida
+ *  (y una última al volver al mapa). */
+function campStoreServerState(m) {
+  if (!P.campaign || m.act !== P.campaign.act || !m.state) return;
+  const r = campRaid();
+  if (r && r.remote && !r.guest) { if (r.campaign.node === m.node && r.phase !== 'result') r.srvState = m.state; return; }
+  if (!r && P.campaign.live && P.campaign.live.node === m.node) { P.campaign.live.state = m.state; persist(); }   // ya en el mapa
+}
 window.addEventListener('pagehide', saveCampaignRaid);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveCampaignRaid(); });
 
@@ -278,6 +288,7 @@ function startCampaignNode(id) {
   if (live && live.state) r.loadState(live.state);      // sigue justo donde se quedó
   else if (live) live.units.forEach(u => r.addUnit({ owner: P.name, type: u.type, level: u.level, spec: P.chars[u.type].spec,
     x: u.x, y: u.y, epic: u.epic, captain: u.captain, player: true }));
+  r.resumed = !!live;
   if (live) toast(r.phase === 'battle' ? '▶ Continúa la batalla donde la dejaste.' : '▶ Continúa la preparación donde la dejaste.');
   S.raids.push(r);
   if (MP.role === 'host') mpToServer(r);        // la sala sigue abierta: el nivel se juega en el servidor y los viewers pasan a él

@@ -148,11 +148,14 @@ function mpToServer(r) {
   const c = r.campaign;
   const units = r.roster.filter(u => u.player)
     .map(u => ({ type: u.type, level: u.lvl, spec: P.chars[u.type].spec, epic: u.epic, x: u.x, y: u.y }));
+  // raid guardada o batalla ya empezada: el servidor sigue justo desde ahí
+  const state = r.resumed || r.phase === 'battle' ? r.saveState() : null;
   MP.create = { t: 'create',
     raid: { title: c.title, act: c.act, node: c.node, difficulty: r.difficulty, seed: r.mapSeed, enemies: c.enemies, prep: MP_PREP },
-    map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units };
+    map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units, ...(state ? { state } : {}) };
   mpMirror(r, false);
-  r.timer = MP_PREP; r.prepTotal = MP_PREP;
+  r.srvState = state;
+  if (!state) { r.timer = MP_PREP; r.prepTotal = MP_PREP; }
   r.share = { code: MP.code, site: mpSite() };
   if (MP.online) { mpSend(MP.create); MP.create = null; }   // si no, se manda al conectar
   if (S.screen === 'raid') renderRaidScreen();
@@ -195,7 +198,8 @@ function mpHostMsg(m) {
     MP.nViewers = m.n;
     if (m.joined) { toast(`📡 <b>${esc(m.joined)}</b> se ha unido a tu raid.`); Juice.sfx('coin'); }
     mpRenderShare();
-  } else if (m.t === 'placed') mpPlaced(m);
+  } else if (m.t === 'state') campStoreServerState(m);     // copia de la partida para guardarla en el perfil
+  else if (m.t === 'placed') mpPlaced(m);
   else if (m.t === 'error') toast(esc(m.err), 'err');
   else if (m.t === 'replaced') {
     const r = mpRemote();
