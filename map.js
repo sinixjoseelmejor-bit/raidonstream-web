@@ -10,9 +10,9 @@ const COLS = 1280 / CELL, ROWS = 720 / CELL;
 // Tipos de celda
 const C_FREE = 0, C_BLOCK = 1, C_SLOW = 2, C_BURN = 3;
 const CELL_INFO = {
-  [C_BLOCK]: { name: 'Infranqueable', color: 'rgba(255,40,40,0.45)' },
-  [C_SLOW]:  { name: 'Agua (ralentiza 50%)', color: 'rgba(60,140,255,0.45)' },
-  [C_BURN]:  { name: 'Suelo ardiente (quema)', color: 'rgba(255,150,0,0.5)' },
+  [C_BLOCK]: { name: T('Infranqueable'), color: 'rgba(255,40,40,0.45)' },
+  [C_SLOW]:  { name: T('Agua (ralentiza 50%)'), color: 'rgba(60,140,255,0.45)' },
+  [C_BURN]:  { name: T('Suelo ardiente (quema)'), color: 'rgba(255,150,0,0.5)' },
 };
 const SLOW_FACTOR = 0.5;                 // velocidad dentro del agua
 const BURN_PCT = 0.08;                   // % de vida máxima por segundo sobre suelo ardiente
@@ -23,9 +23,9 @@ const seq = (p, letters) => letters.split('').map(l => p + l);
 // big: grandes accidentes { img, kind: 'lava' | 'hole' | 'water', s: escala }
 const BIOMES = {
   infierno: {
-    name: 'Infierno', floor: 'sol/tex_sol', patches: ['sol/tex_rouge', 'sol/tex_brun'],
+    name: T('Infierno'), floor: 'sol/tex_sol', patches: ['sol/tex_rouge', 'sol/tex_brun'],
     // el río de lava se compone con piezas del pack (tools/gen_rio.py); los pasos son lenguas de suelo entre tramos
-    river: { kind: 'lava', name: 'Río de lava', art: 'rio_lava', rim: '#2a1512', mid: '#b8452a', core: '#e67a3a', bridge: 'stone' },
+    river: { kind: 'lava', name: T('Río de lava'), art: 'rio_lava', rim: '#2a1512', mid: '#b8452a', core: '#e67a3a', bridge: 'stone' },
     big: [
       { img: 'lac_10x8', kind: 'lava', s: 0.5 }, { img: 'lac_8x7', kind: 'lava', s: 0.55 },
       { img: 'bassin_6x6', kind: 'lava', s: 0.55 }, { img: 'bassin_7x6', kind: 'lava', s: 0.55 },
@@ -39,8 +39,8 @@ const BIOMES = {
       ...seq('buisson_sombre_', 'abcde'), 'gravier_a', 'gravier_b', 'galet', ...seq('trou_', 'abcdef')],
   },
   limbos: {
-    name: 'Limbos', floor: 'sol/limbes_sol', patches: ['sol/limbes_region'],
-    river: { kind: 'water', name: 'Río', rim: '#1a231c', mid: '#2f4a3a', core: '#4d7258', bridge: 'wood' },
+    name: T('Limbos'), floor: 'sol/limbes_sol', patches: ['sol/limbes_region'],
+    river: { kind: 'water', name: T('Río'), rim: '#1a231c', mid: '#2f4a3a', core: '#4d7258', bridge: 'wood' },
     big: [{ img: 'abime_gouffre_a', kind: 'hole', s: 0.55 }, { img: 'abime_gouffre_b', kind: 'hole', s: 0.55 }],
     hazards: [],
     solids: [...seq('limbes_arbre_', 'abcde'), ...seq('limbes_roc_', 'abcde'), ...seq('limbes_massif_', 'abc'),
@@ -51,8 +51,8 @@ const BIOMES = {
       ...seq('limbes_buisson_', 'abcde')],
   },
   estigia: {
-    name: 'Estigia', floor: 'sol/styx_sol', patches: ['sol/styx_region'],
-    river: { kind: 'water', name: 'Río Estigia', rim: '#0d201a', mid: '#1b4a3c', core: '#2e6a55', bridge: 'wood' },
+    name: T('Estigia'), floor: 'sol/styx_sol', patches: ['sol/styx_region'],
+    river: { kind: 'water', name: T('Río Estigia'), rim: '#0d201a', mid: '#1b4a3c', core: '#2e6a55', bridge: 'wood' },
     big: [{ img: 'styx_mare_a', kind: 'water', s: 0.66 }, { img: 'styx_mare_b', kind: 'water', s: 0.66 },
       { img: 'styx_mare_c', kind: 'water', s: 0.66 }, { img: 'styx_mare_d', kind: 'water', s: 0.66 }],
     hazards: [],
@@ -62,8 +62,8 @@ const BIOMES = {
       ...seq('styx_buisson_', 'abcde')],
   },
   abismo: {
-    name: 'Abismo', floor: 'sol/abime_sol', patches: ['sol/abime_region'],
-    river: { kind: 'chasm', name: 'Grieta', rim: '#2a2230', mid: '#0e0b12', core: '#030304', bridge: 'stone' },
+    name: T('Abismo'), floor: 'sol/abime_sol', patches: ['sol/abime_region'],
+    river: { kind: 'chasm', name: T('Grieta'), rim: '#2a2230', mid: '#0e0b12', core: '#030304', bridge: 'stone' },
     big: [{ img: 'abime_gouffre_a', kind: 'hole', s: 0.61 }, { img: 'abime_gouffre_b', kind: 'hole', s: 0.61 },
       { img: 'abime_gouffre_c', kind: 'hole', s: 0.61 }],
     hazards: [],
@@ -381,14 +381,14 @@ function drawRiver(g, rv, bridges, rng) {
   g.restore();
 }
 function summarize(m) {
-  const out = [`Ataque ${ORIENTS[m.orient].name}`];
-  if (m.river) out.push(`${m.river.name} con ${m.bridges.length} puente${m.bridges.length > 1 ? 's' : ''}`);
-  const names = { lava: 'Lago de lava', hole: 'Sima', water: 'Charca' };
+  const out = [T`Ataque ${ORIENTS[m.orient].name}`];
+  if (m.river) out.push(m.bridges.length > 1 ? T`${m.river.name} con ${m.bridges.length} puentes` : T`${m.river.name} con ${m.bridges.length} puente`);
+  const names = { lava: T('Lago de lava'), hole: T('Sima'), water: T('Charca') };
   const counts = {};
   m.big.forEach(b => counts[names[b.kind]] = (counts[names[b.kind]] || 0) + 1);
   for (const k in counts) out.push(`${counts[k]} × ${k}`);
-  if (m.hazards.length) out.push(`${m.hazards.length} × Suelo ardiente`);
-  out.push(`${m.solids.length} obstáculos`);
+  if (m.hazards.length) out.push(T`${m.hazards.length} × Suelo ardiente`);
+  out.push(T`${m.solids.length} obstáculos`);
   return out;
 }
 

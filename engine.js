@@ -35,97 +35,97 @@ const SPRITE_FOOT = 23 / FRAME, SPRITE_HEAD = 4 / FRAME;
 // Zonas de despliegue según la dirección del ataque (la elige la seed del mapa).
 // dir = sentido aliado → enemigo; face = hacia dónde miran los aliados al empezar.
 const ORIENTS = {
-  E: { name: 'Oeste → Este', dir: { x: 1, y: 0 },  face: 'right', ally: { x: 70,  y: 110, w: 330, h: 500 }, enemy: { x: 860, y: 130, w: 300, h: 460 } },
-  W: { name: 'Este → Oeste', dir: { x: -1, y: 0 }, face: 'left',  ally: { x: 880, y: 110, w: 330, h: 500 }, enemy: { x: 120, y: 130, w: 300, h: 460 } },
-  S: { name: 'Norte → Sur',  dir: { x: 0, y: 1 },  face: 'down',  ally: { x: 330, y: 66,  w: 620, h: 170 }, enemy: { x: 360, y: 488, w: 560, h: 186 } },
-  N: { name: 'Sur → Norte',  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
+  E: { name: T('Oeste → Este'), dir: { x: 1, y: 0 },  face: 'right', ally: { x: 70,  y: 110, w: 330, h: 500 }, enemy: { x: 860, y: 130, w: 300, h: 460 } },
+  W: { name: T('Este → Oeste'), dir: { x: -1, y: 0 }, face: 'left',  ally: { x: 880, y: 110, w: 330, h: 500 }, enemy: { x: 120, y: 130, w: 300, h: 460 } },
+  S: { name: T('Norte → Sur'),  dir: { x: 0, y: 1 },  face: 'down',  ally: { x: 330, y: 66,  w: 620, h: 170 }, enemy: { x: 360, y: 488, w: 560, h: 186 } },
+  N: { name: T('Sur → Norte'),  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
 };
 const OPPOSITE = { right: 'left', left: 'right', up: 'down', down: 'up' };
 const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480 };   // px/s (× SIZE)
 
 // Atributos base (vida y daño por nivel están en stats.js)
 const TYPES = {
-  caballero: { name: 'Caballero', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+  caballero: { name: T('Caballero'), desc: T('Tanque'), role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
     priority: [], defVsRanged: [0, 0.2, 0.3, 0.4, 0.5],
-    ability: 'Defensa extra contra ataques a distancia' },
-  guerrero:  { name: 'Guerrero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    ability: T('Defensa extra contra ataques a distancia') },
+  guerrero:  { name: T('Guerrero'), desc: T('Cuerpo a cuerpo'), role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
     priority: ['armored'], bonusVs: { armored: [0.3, 0.5, 0.7, 0.85, 1.0] },
-    ability: 'Daño extra contra blindados' },
-  arquero:   { name: 'Arquero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 7, targetRange: 7,
+    ability: T('Daño extra contra blindados') },
+  arquero:   { name: T('Arquero'), desc: T('A distancia'), role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 7, targetRange: 7,
     priority: ['armored', 'melee', 'ranged'], bonusVs: { melee: [0.3, 0.5, 0.7, 0.85, 1.0] }, ranged: true,
-    ability: 'Daño extra contra cuerpo a cuerpo' },
+    ability: T('Daño extra contra cuerpo a cuerpo') },
   // ---- personajes nuevos: stats y mecánicas del Excel de unidades (v2); los textos son propios ----
   // targetRange = rango de detección del Excel (casillas en las que busca su objetivo preferido)
-  ladron:     { name: 'Ladrón', desc: 'Asesino', role: 'assassin', atkSpeed: 1, moveSpeed: 2.5, range: 1, targetRange: 75,
+  ladron:     { name: T('Ladrón'), desc: T('Asesino'), role: 'assassin', atkSpeed: 1, moveSpeed: 2.5, range: 1, targetRange: 75,
     priority: ['ranged', 'support'], evadeRanged: [0.5, 0.6, 0.7, 0.8, 0.9],
-    ability: 'Esquiva el 50–90% del daño a distancia',
-    info: 'Corre dos veces y media más que el resto: cruza el campo para cazar primero a las unidades a distancia y después a las de apoyo.' },
-  sanador:    { name: 'Sanadora', desc: 'Apoyo', role: 'support', atkSpeed: 0.2, moveSpeed: 1.3, range: 3, targetRange: 30,
+    ability: T('Esquiva el 50–90% del daño a distancia'),
+    info: T('Corre dos veces y media más que el resto: cruza el campo para cazar primero a las unidades a distancia y después a las de apoyo.') },
+  sanador:    { name: T('Sanadora'), desc: T('Apoyo'), role: 'support', atkSpeed: 0.2, moveSpeed: 1.3, range: 3, targetRange: 30,
     priority: ['armored', 'melee', 'ranged', 'support'], heal: true, healRadius: 2, ranged: true, projectile: 'heal',
-    ability: 'Cura al aliado herido y a los que tiene a 2 casillas',
-    info: 'Lanza un hechizo sobre un aliado herido (primero blindados, luego cuerpo a cuerpo, a distancia y apoyo). Su «daño» es lo que cura.' },
-  abanderado: { name: 'Abanderado', desc: 'Apoyo', role: 'support', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 8,
+    ability: T('Cura al aliado herido y a los que tiene a 2 casillas'),
+    info: T('Lanza un hechizo sobre un aliado herido (primero blindados, luego cuerpo a cuerpo, a distancia y apoyo). Su «daño» es lo que cura.') },
+  abanderado: { name: T('Abanderado'), desc: T('Apoyo'), role: 'support', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 8,
     priority: ['melee', 'ranged', 'armored'], boost: { r: 2, dur: 3, pct: [[0.3, 0.5, 0.7, 0.8, 1.0], [0.5, 0.7, 0.8, 1.0, 1.2]] },
     ranged: true, projectile: 'spark',
     barLift: 4,                  // la bandera sobresale por encima de la cabeza: barra y nombre más arriba (px del sprite)
-    ability: 'Hechizo de +30–100% de daño (épico/capitán: 50–120%) durante 3 s',
-    info: 'Lanza su hechizo al aliado que más daño hace; le afecta a él y a los que tiene a 2 casillas. Si ya no quedan aliados que ataquen, desenvaina y lucha cuerpo a cuerpo.' },
-  lancero:    { name: 'Lancero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 0.5, moveSpeed: 1, range: 1.8, targetRange: 4,
+    ability: T('Hechizo de +30–100% de daño (épico/capitán: 50–120%) durante 3 s'),
+    info: T('Lanza su hechizo al aliado que más daño hace; le afecta a él y a los que tiene a 2 casillas. Si ya no quedan aliados que ataquen, desenvaina y lucha cuerpo a cuerpo.') },
+  lancero:    { name: T('Lancero'), desc: T('Cuerpo a cuerpo'), role: 'melee', atkSpeed: 0.5, moveSpeed: 1, range: 1.8, targetRange: 4,
     priority: ['melee'], bonusVs: { armored: [0.3, 0.5, 0.7, 0.85, 1.0] },
-    ability: 'Daño extra contra blindados',
-    info: 'Su lanza larga le deja golpear desde casi dos casillas. Busca primero a los enemigos cuerpo a cuerpo.' },
-  bombardero: { name: 'Bombardero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 4,
+    ability: T('Daño extra contra blindados'),
+    info: T('Su lanza larga le deja golpear desde casi dos casillas. Busca primero a los enemigos cuerpo a cuerpo.') },
+  bombardero: { name: T('Bombardero'), desc: T('A distancia'), role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 4,
     priority: ['armored', 'melee', 'ranged'], ranged: true, projectile: 'bomb', splash: 2, bonusVs: { melee: [0.1, 0.2, 0.3, 0.4, 0.5] },
-    ability: 'Bombas que dañan a todos a 2 casillas · extra contra cuerpo a cuerpo',
-    info: 'Su bomba nunca falla y explota al llegar: daña al objetivo y a todos los enemigos que tiene alrededor. Gana mucho como épica.' },
-  mago:       { name: 'Mago', desc: 'A distancia', role: 'ranged', atkSpeed: 0.33, moveSpeed: 1, range: 6, targetRange: 6,
+    ability: T('Bombas que dañan a todos a 2 casillas · extra contra cuerpo a cuerpo'),
+    info: T('Su bomba nunca falla y explota al llegar: daña al objetivo y a todos los enemigos que tiene alrededor. Gana mucho como épica.') },
+  mago:       { name: T('Mago'), desc: T('A distancia'), role: 'ranged', atkSpeed: 0.33, moveSpeed: 1, range: 6, targetRange: 6,
     priority: ['armored', 'melee', 'ranged', 'support'], ranged: true, projectile: 'fireball',
     burn: { dps: [2, 3, 4, 5, 6], epicPlus: 2, dur: 5, r: 0.8 },
-    ability: 'Bolas de fuego que queman al objetivo y el suelo durante 5 s',
-    info: 'Donde cae la bola de fuego el suelo arde 5 s: el objetivo y los enemigos que pisen el fuego pierden 2–6 PV por segundo (+2 si es épico o capitán).' },
+    ability: T('Bolas de fuego que queman al objetivo y el suelo durante 5 s'),
+    info: T('Donde cae la bola de fuego el suelo arde 5 s: el objetivo y los enemigos que pisen el fuego pierden 2–6 PV por segundo (+2 si es épico o capitán).') },
   // ---- segunda tanda: una o dos por rareza (Poco común, Rara, Mítica y Legendaria) ----
-  hachero:    { name: 'Hachero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+  hachero:    { name: T('Hachero'), desc: T('Cuerpo a cuerpo'), role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
     priority: ['armored'], cleave: 2, bonusVs: { armored: [0.1, 0.2, 0.3, 0.4, 0.5] },
-    ability: 'Cada hachazo alcanza a todos los enemigos a 2 casillas del objetivo',
-    info: 'Tiene menos vida que otros luchadores, pero su hacha barre grupos enteros. Golpea un poco más fuerte a los blindados.' },
-  cruzado:    { name: 'Cruzado', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    ability: T('Cada hachazo alcanza a todos los enemigos a 2 casillas del objetivo'),
+    info: T('Tiene menos vida que otros luchadores, pero su hacha barre grupos enteros. Golpea un poco más fuerte a los blindados.') },
+  cruzado:    { name: T('Cruzado'), desc: T('Tanque'), role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
     priority: [], defVsMelee: 0.5, healBonus: [0.2, 0.4, 0.6, 0.8, 1.0],
-    ability: 'Recibe la mitad de daño cuerpo a cuerpo · +20–100% de curación recibida',
-    info: 'No se cubre de los disparos como el Caballero, pero aguanta el doble contra espadas y hachas y pega más fuerte. Junto a una Sanadora o un Monje es casi inmortal.' },
-  pretoriano: { name: 'Pretoriano', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    ability: T('Recibe la mitad de daño cuerpo a cuerpo · +20–100% de curación recibida'),
+    info: T('No se cubre de los disparos como el Caballero, pero aguanta el doble contra espadas y hachas y pega más fuerte. Junto a una Sanadora o un Monje es casi inmortal.') },
+  pretoriano: { name: T('Pretoriano'), desc: T('Tanque'), role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
     priority: [], defVsRanged: [0.3, 0.4, 0.5, 0.6, 0.7], aura: { r: 2, roles: ['armored'], stat: 'def', pct: [0.1, 0.2, 0.3, 0.4, 0.5] },
-    ability: 'Resiste 30–70% de los disparos · +10–50% defensa a los blindados aliados a 2 casillas',
-    info: 'Forma muro: los Caballeros, Cruzados y demás blindados que tiene al lado aguantan mucho más.' },
-  arcabucero: { name: 'Arcabucero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.4, moveSpeed: 1, range: 7, targetRange: 7,
+    ability: T('Resiste 30–70% de los disparos · +10–50% defensa a los blindados aliados a 2 casillas'),
+    info: T('Forma muro: los Caballeros, Cruzados y demás blindados que tiene al lado aguantan mucho más.') },
+  arcabucero: { name: T('Arcabucero'), desc: T('A distancia'), role: 'ranged', atkSpeed: 0.4, moveSpeed: 1, range: 7, targetRange: 7,
     priority: ['ranged', 'armored', 'melee'], ranged: true, projectile: 'bullet',
     bonusVs: { melee: [0.3, 0.5, 0.7, 0.85, 1.0] }, aura: { r: 2, roles: ['ranged'], stat: 'dmg', pct: [0.1, 0.2, 0.3, 0.4, 0.5] },
-    ability: 'Disparos muy rápidos · +10–50% daño a los aliados a distancia a 2 casillas',
-    info: 'Pega fuerte desde el primer nivel y busca antes a los tiradores enemigos. Ponlo entre tus Arqueros: todos disparan más fuerte.' },
-  monje:      { name: 'Monje', desc: 'Apoyo', role: 'support', atkSpeed: 1, moveSpeed: 1, range: 2, targetRange: 0,
+    ability: T('Disparos muy rápidos · +10–50% daño a los aliados a distancia a 2 casillas'),
+    info: T('Pega fuerte desde el primer nivel y busca antes a los tiradores enemigos. Ponlo entre tus Arqueros: todos disparan más fuerte.') },
+  monje:      { name: T('Monje'), desc: T('Apoyo'), role: 'support', atkSpeed: 1, moveSpeed: 1, range: 2, targetRange: 0,
     priority: [], pulseHeal: { r: 2, every: 6, amt: [[1, 2, 4, 8, 16], [4, 8, 16, 20, 32]] },
-    ability: 'Lucha con su bastón y cada 6 s cura a los aliados a 2 casillas',
-    info: 'Se queda justo detrás de la primera fila: su bastón llega una casilla más lejos que una espada. Mientras pelea, cura un poco a todo el que tiene cerca.' },
-  cazadora:   { name: 'Cazadora', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    ability: T('Lucha con su bastón y cada 6 s cura a los aliados a 2 casillas'),
+    info: T('Se queda justo detrás de la primera fila: su bastón llega una casilla más lejos que una espada. Mientras pelea, cura un poco a todo el que tiene cerca.') },
+  cazadora:   { name: T('Cazadora'), desc: T('Cuerpo a cuerpo'), role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
     priority: ['melee', 'armored'], bonusVs: { melee: [0.1, 0.2, 0.3, 0.4, 0.5], armored: [0.1, 0.2, 0.3, 0.4, 0.5] },
-    ability: '+10–50% daño contra cuerpo a cuerpo y blindados',
-    info: 'Una guerrera de la selva con dos hojas curvas: no tiene un punto débil y aprovecha todas las mejoras de los luchadores.' },
-  gelatina:   { name: 'Gelatina', desc: 'Tanque', role: 'armored', atkSpeed: 0.33, moveSpeed: 1, range: 1.3, targetRange: 2,
+    ability: T('+10–50% daño contra cuerpo a cuerpo y blindados'),
+    info: T('Una guerrera de la selva con dos hojas curvas: no tiene un punto débil y aprovecha todas las mejoras de los luchadores.') },
+  gelatina:   { name: T('Gelatina'), desc: T('Tanque'), role: 'armored', atkSpeed: 0.33, moveSpeed: 1, range: 1.3, targetRange: 2,
     priority: ['armored'], defVsRanged: [0.3, 0.3, 0.3, 0.3, 0.3], split: { min: 10, cd: 1, max: 6, def: 0.7, dur: 3, type: 'gotita' },
-    ability: 'Al recibir un golpe de 10 o más se divide: suelta una gotita y gana +70% defensa 3 s',
-    info: 'Una masa enorme y pegajosa. Cada golpe fuerte le arranca una gotita que pelea a su lado (hasta 6 por batalla). Los disparos se le quedan pegados: resiste un 30%.' },
-  juramentado: { name: 'Juramentado', desc: 'Apoyo', role: 'support', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    ability: T('Al recibir un golpe de 10 o más se divide: suelta una gotita y gana +70% defensa 3 s'),
+    info: T('Una masa enorme y pegajosa. Cada golpe fuerte le arranca una gotita que pelea a su lado (hasta 6 por batalla). Los disparos se le quedan pegados: resiste un 30%.') },
+  juramentado: { name: T('Juramentado'), desc: T('Apoyo'), role: 'support', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
     priority: [], undeadMul: 2, aura: { r: 2, roles: null, stat: 'dmg', pct: [0.2, 0.3, 0.5, 0.7, 0.8] },
-    ability: '+20–80% daño a todos los aliados a 2 casillas · ×2 contra no muertos',
-    info: 'Un caballero sagrado con mucha vida y una espada enorme. Todos los que luchan a su lado pegan más fuerte, y los esqueletos y nigromantes le temen.' },
-  canonera:   { name: 'Cañonera', desc: 'A distancia', role: 'ranged', atkSpeed: 0.15, moveSpeed: 0.85, range: 13, targetRange: 13,
+    ability: T('+20–80% daño a todos los aliados a 2 casillas · ×2 contra no muertos'),
+    info: T('Un caballero sagrado con mucha vida y una espada enorme. Todos los que luchan a su lado pegan más fuerte, y los esqueletos y nigromantes le temen.') },
+  canonera:   { name: T('Cañonera'), desc: T('A distancia'), role: 'ranged', atkSpeed: 0.15, moveSpeed: 0.85, range: 13, targetRange: 13,
     priority: [], ranged: true, projectile: 'shell', splash: 2, splashBonus: [5, 15, 30, 45, 60], bigMul: 2,
-    ability: 'Proyectiles desde 13 casillas: +5–60 de daño en área · ×2 contra jefes, capitanes y épicas',
-    info: 'Dispara muy despacio pero desde casi cualquier sitio. Si el objetivo muere antes de que llegue el obús, explota igual donde caiga.' },
+    ability: T('Proyectiles desde 13 casillas: +5–60 de daño en área · ×2 contra jefes, capitanes y épicas'),
+    info: T('Dispara muy despacio pero desde casi cualquier sitio. Si el objetivo muere antes de que llegue el obús, explota igual donde caiga.') },
 };
 for (const t in TYPES) TYPES[t].rarity = UNIT_STATS[t].rarity;
-const RARITY = { Common: { name: 'Común', color: '#b8b8b8', weight: 4 }, Uncommon: { name: 'Poco común', color: '#6fd06f', weight: 3 },
-  Rare: { name: 'Rara', color: '#5aa8ff', weight: 2 }, Mythic: { name: 'Mítica', color: '#c77dff', weight: 1.5 },
-  Legendary: { name: 'Legendaria', color: '#ffb347', weight: 1 } };
+const RARITY = { Common: { name: T('Común'), color: '#b8b8b8', weight: 4 }, Uncommon: { name: T('Poco común'), color: '#6fd06f', weight: 3 },
+  Rare: { name: T('Rara'), color: '#5aa8ff', weight: 2 }, Mythic: { name: T('Mítica'), color: '#c77dff', weight: 1.5 },
+  Legendary: { name: T('Legendaria'), color: '#ffb347', weight: 1 } };
 // Personaje al azar para un NPC: los más raros salen menos
 function randomType(rng = Math.random, skip = []) {
   const ks = Object.keys(TYPES).filter(k => !skip.includes(k)), tot = ks.reduce((a, k) => a + RARITY[TYPES[k].rarity].weight, 0);
@@ -143,93 +143,93 @@ const abilityTier = lvl => ABILITY_TIERS.filter(l => lvl >= l).length;
 // Especializaciones de nivel 20: [normal, capitán/épica]
 const SPECS = {
   caballero: {
-    rompedor: { name: 'Rompedor', desc: '+20% daño a blindados', vs: { armored: [0.2, 0.6] } },
-    pesado:   { name: 'Pesado',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
-    martir:   { name: 'Mártir',   desc: 'Al morir cura 30 PV a aliados cercanos', deathHeal: [[30, 3], [60, 4]] },
+    rompedor: { name: T('Rompedor'), desc: T('+20% daño a blindados'), vs: { armored: [0.2, 0.6] } },
+    pesado:   { name: T('Pesado'),   desc: T('+20% defensa, -10% daño'), def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    martir:   { name: T('Mártir'),   desc: T('Al morir cura 30 PV a aliados cercanos'), deathHeal: [[30, 3], [60, 4]] },
   },
   guerrero: {
-    furioso:   { name: 'Furioso',   desc: '+30% daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
-    arenga:    { name: 'Arenga',    desc: '+20% daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
-    vengativo: { name: 'Vengativo', desc: 'Al morir daña a los enemigos cercanos', deathBlast: true },
+    furioso:   { name: T('Furioso'),   desc: T('+30% daño a cuerpo a cuerpo'), vs: { melee: [0.3, 0.6] } },
+    arenga:    { name: T('Arenga'),    desc: T('+20% daño a aliados cercanos cada 5 s'), rally: [0.2, 0.4] },
+    vengativo: { name: T('Vengativo'), desc: T('Al morir daña a los enemigos cercanos'), deathBlast: true },
   },
   arquero: {
-    certero:  { name: 'Certero',       desc: '+20% daño a unidades a distancia', vs: { ranged: [0.2, 0.5] } },
-    largo:    { name: 'Largo alcance', desc: '+1 de alcance', extraRange: [1, 4] },
-    clavador: { name: 'Clavador',      desc: 'Ralentiza al objetivo un 30%', slow: [0.3, 0.75] },
+    certero:  { name: T('Certero'),       desc: T('+20% daño a unidades a distancia'), vs: { ranged: [0.2, 0.5] } },
+    largo:    { name: T('Largo alcance'), desc: T('+1 de alcance'), extraRange: [1, 4] },
+    clavador: { name: T('Clavador'),      desc: T('Ralentiza al objetivo un 30%'), slow: [0.3, 0.75] },
   },
   ladron: {
-    verdugo:    { name: 'Verdugo',    desc: '+20% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.2, 0.6] } },
-    distractor: { name: 'Distractor', desc: 'Cada 5 s, aliados a 2 casillas: +30% (60%) defensa a distancia', rangedDefAura: [0.3, 0.6] },
-    veloz:      { name: 'Veloz',      desc: '+15% (40%) velocidad', speedMul: [0.15, 0.4] },
+    verdugo:    { name: T('Verdugo'),    desc: T('+20% (60%) daño a cuerpo a cuerpo'), vs: { melee: [0.2, 0.6] } },
+    distractor: { name: T('Distractor'), desc: T('Cada 5 s, aliados a 2 casillas: +30% (60%) defensa a distancia'), rangedDefAura: [0.3, 0.6] },
+    veloz:      { name: T('Veloz'),      desc: T('+15% (40%) velocidad'), speedMul: [0.15, 0.4] },
   },
   sanador: {
-    amplia:      { name: 'Amplia',      desc: 'Cura en un radio de 3 (5) casillas', healRadius: [3, 5] },
-    vigorizante: { name: 'Vigorizante', desc: 'Los curados ganan +15% (30%) defensa 5 s', defBuff: [0.15, 0.3] },
-    maldita:     { name: 'Maldita',     desc: 'Su hechizo también hace 15 (30) de daño a los enemigos de la zona', hexDmg: [15, 30] },
+    amplia:      { name: T('Amplia'),      desc: T('Cura en un radio de 3 (5) casillas'), healRadius: [3, 5] },
+    vigorizante: { name: T('Vigorizante'), desc: T('Los curados ganan +15% (30%) defensa 5 s'), defBuff: [0.15, 0.3] },
+    maldita:     { name: T('Maldita'),     desc: T('Su hechizo también hace 15 (30) de daño a los enemigos de la zona'), hexDmg: [15, 30] },
   },
   abanderado: {
-    maldito:    { name: 'Maldito',    desc: 'Al morir hace 20 (40) de daño a los enemigos cercanos', deathExplode: [[20, 2], [40, 2]] },
-    poderoso:   { name: 'Poderoso',   desc: 'Su hechizo alcanza 4 (5) casillas', boostRadius: [4, 5] },
-    amenazante: { name: 'Amenazante', desc: 'Además, -15% (45%) de daño a los enemigos de la zona', weaken: [0.15, 0.45] },
+    maldito:    { name: T('Maldito'),    desc: T('Al morir hace 20 (40) de daño a los enemigos cercanos'), deathExplode: [[20, 2], [40, 2]] },
+    poderoso:   { name: T('Poderoso'),   desc: T('Su hechizo alcanza 4 (5) casillas'), boostRadius: [4, 5] },
+    amenazante: { name: T('Amenazante'), desc: T('Además, -15% (45%) de daño a los enemigos de la zona'), weaken: [0.15, 0.45] },
   },
   lancero: {
-    perforador: { name: 'Perforador', desc: 'Tras 2 bajas, un golpe de ×10 daño', killBurst: [10, 10] },
-    arrojadizo: { name: 'Arrojadizo', desc: 'Lanza su arma: pasa a ser a distancia (alcance 3)', throwRange: [3, 3] },
+    perforador: { name: T('Perforador'), desc: T('Tras 2 bajas, un golpe de ×10 daño'), killBurst: [10, 10] },
+    arrojadizo: { name: T('Arrojadizo'), desc: T('Lanza su arma: pasa a ser a distancia (alcance 3)'), throwRange: [3, 3] },
   },
   bombardero: {
-    lejano:     { name: 'Lejano',     desc: 'Alcance 4 (6)', rangeSet: [4, 6] },
-    rompefilas: { name: 'Rompefilas', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
-    volatil:    { name: 'Volátil',    desc: 'Al morir explota: 40 (60) de daño a 2 (4) casillas', deathExplode: [[40, 2], [60, 4]] },
+    lejano:     { name: T('Lejano'),     desc: T('Alcance 4 (6)'), rangeSet: [4, 6] },
+    rompefilas: { name: T('Rompefilas'), desc: T('+30% (60%) daño a unidades a distancia'), vs: { ranged: [0.3, 0.6] } },
+    volatil:    { name: T('Volátil'),    desc: T('Al morir explota: 40 (60) de daño a 2 (4) casillas'), deathExplode: [[40, 2], [60, 4]] },
   },
   mago: {
-    brasas:      { name: 'Brasas',      desc: 'El fuego dura el doble', burnMul: [2, 2] },
-    lejano:      { name: 'Lejano',      desc: '+2 (+3) de alcance', extraRange: [2, 3] },
-    purificador: { name: 'Purificador', desc: '×3 (×4) daño a no muertos', undeadMul: [3, 4] },
+    brasas:      { name: T('Brasas'),      desc: T('El fuego dura el doble'), burnMul: [2, 2] },
+    lejano:      { name: T('Lejano'),      desc: T('+2 (+3) de alcance'), extraRange: [2, 3] },
+    purificador: { name: T('Purificador'), desc: T('×3 (×4) daño a no muertos'), undeadMul: [3, 4] },
   },
   hachero: {
-    bravo:    { name: 'Bravo',    desc: '+30% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
-    heroico:  { name: 'Heroico',  desc: '+20% (40%) daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
-    salvaje:  { name: 'Salvaje',  desc: 'Su hachazo alcanza 3 casillas', cleaveR: [3, 3] },
+    bravo:    { name: T('Bravo'),    desc: T('+30% (60%) daño a cuerpo a cuerpo'), vs: { melee: [0.3, 0.6] } },
+    heroico:  { name: T('Heroico'),  desc: T('+20% (40%) daño a aliados cercanos cada 5 s'), rally: [0.2, 0.4] },
+    salvaje:  { name: T('Salvaje'),  desc: T('Su hachazo alcanza 3 casillas'), cleaveR: [3, 3] },
   },
   cruzado: {
-    duelista: { name: 'Duelista', desc: '+25% (40%) daño a cuerpo a cuerpo', vs: { melee: [0.25, 0.4] } },
-    pesado:   { name: 'Pesado',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
-    martir:   { name: 'Mártir',   desc: 'Al morir cura 30 (60) PV a aliados cercanos', deathHeal: [[30, 3], [60, 4]] },
+    duelista: { name: T('Duelista'), desc: T('+25% (40%) daño a cuerpo a cuerpo'), vs: { melee: [0.25, 0.4] } },
+    pesado:   { name: T('Pesado'),   desc: T('+20% defensa, -10% daño'), def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    martir:   { name: T('Mártir'),   desc: T('Al morir cura 30 (60) PV a aliados cercanos'), deathHeal: [[30, 3], [60, 4]] },
   },
   pretoriano: {
-    brutal:    { name: 'Brutal',    desc: '+30% (60%) daño a blindados', vs: { armored: [0.3, 0.6] } },
-    escudo:    { name: 'Escudo',    desc: 'Su muro alcanza 3 (4) casillas', auraR: [3, 4] },
-    vengativo: { name: 'Vengativo', desc: 'Al morir daña a los enemigos cercanos', deathBlast: true },
+    brutal:    { name: T('Brutal'),    desc: T('+30% (60%) daño a blindados'), vs: { armored: [0.3, 0.6] } },
+    escudo:    { name: T('Escudo'),    desc: T('Su muro alcanza 3 (4) casillas'), auraR: [3, 4] },
+    vengativo: { name: T('Vengativo'), desc: T('Al morir daña a los enemigos cercanos'), deathBlast: true },
   },
   arcabucero: {
-    duelista: { name: 'Duelista', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
-    lejano:   { name: 'Lejano',   desc: '+1 (+3) de alcance', extraRange: [1, 3] },
-    clavador: { name: 'Clavador', desc: 'Ralentiza al objetivo un 30% (60%)', slow: [0.3, 0.6] },
+    duelista: { name: T('Duelista'), desc: T('+30% (60%) daño a unidades a distancia'), vs: { ranged: [0.3, 0.6] } },
+    lejano:   { name: T('Lejano'),   desc: T('+1 (+3) de alcance'), extraRange: [1, 3] },
+    clavador: { name: T('Clavador'), desc: T('Ralentiza al objetivo un 30% (60%)'), slow: [0.3, 0.6] },
   },
   monje: {
-    amplio:   { name: 'Amplio',   desc: 'Cura a 3 (4) casillas', pulseR: [3, 4] },
-    luchador: { name: 'Luchador', desc: '+30% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
-    sereno:   { name: 'Sereno',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    amplio:   { name: T('Amplio'),   desc: T('Cura a 3 (4) casillas'), pulseR: [3, 4] },
+    luchador: { name: T('Luchador'), desc: T('+30% (60%) daño a cuerpo a cuerpo'), vs: { melee: [0.3, 0.6] } },
+    sereno:   { name: T('Sereno'),   desc: T('+20% defensa, -10% daño'), def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
   },
   cazadora: {
-    acechante: { name: 'Acechante', desc: 'Lanza sus hojas: alcance 2 (3)', rangeSet: [2, 3] },
-    princesa:  { name: 'Princesa',  desc: '+20% (40%) daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
-    veloz:     { name: 'Veloz',     desc: '+15% (40%) velocidad', speedMul: [0.15, 0.4] },
+    acechante: { name: T('Acechante'), desc: T('Lanza sus hojas: alcance 2 (3)'), rangeSet: [2, 3] },
+    princesa:  { name: T('Princesa'),  desc: T('+20% (40%) daño a aliados cercanos cada 5 s'), rally: [0.2, 0.4] },
+    veloz:     { name: T('Veloz'),     desc: T('+15% (40%) velocidad'), speedMul: [0.15, 0.4] },
   },
   gelatina: {
-    pegajosa: { name: 'Pegajosa', desc: 'Ralentiza al objetivo un 20% (40%)', slow: [0.2, 0.4] },
-    toxica:   { name: 'Tóxica',   desc: 'Al morir salpica 20 (40) de daño a 2 casillas', deathExplode: [[20, 2], [40, 2]] },
-    densa:    { name: 'Densa',    desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    pegajosa: { name: T('Pegajosa'), desc: T('Ralentiza al objetivo un 20% (40%)'), slow: [0.2, 0.4] },
+    toxica:   { name: T('Tóxica'),   desc: T('Al morir salpica 20 (40) de daño a 2 casillas'), deathExplode: [[20, 2], [40, 2]] },
+    densa:    { name: T('Densa'),    desc: T('+20% defensa, -10% daño'), def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
   },
   juramentado: {
-    purificador: { name: 'Purificador', desc: '×3 (×4) daño a no muertos', undeadMul: [3, 4] },
-    duelista:    { name: 'Duelista',    desc: '+35% (55%) daño a blindados', vs: { armored: [0.35, 0.55] } },
-    grande:      { name: 'Grande',      desc: 'Su aura alcanza 3 (4) casillas', auraR: [3, 4] },
+    purificador: { name: T('Purificador'), desc: T('×3 (×4) daño a no muertos'), undeadMul: [3, 4] },
+    duelista:    { name: T('Duelista'),    desc: T('+35% (55%) daño a blindados'), vs: { armored: [0.35, 0.55] } },
+    grande:      { name: T('Grande'),      desc: T('Su aura alcanza 3 (4) casillas'), auraR: [3, 4] },
   },
   canonera: {
-    lejana:     { name: 'Lejana',     desc: '+2 (+4) de alcance', extraRange: [2, 4] },
-    rompefilas: { name: 'Rompefilas', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
-    volatil:    { name: 'Volátil',    desc: 'Al morir explota: 40 (60) de daño a 2 (4) casillas', deathExplode: [[40, 2], [60, 4]] },
+    lejana:     { name: T('Lejana'),     desc: T('+2 (+4) de alcance'), extraRange: [2, 4] },
+    rompefilas: { name: T('Rompefilas'), desc: T('+30% (60%) daño a unidades a distancia'), vs: { ranged: [0.3, 0.6] } },
+    volatil:    { name: T('Volátil'),    desc: T('Al morir explota: 40 (60) de daño a 2 (4) casillas'), deathExplode: [[40, 2], [60, 4]] },
   },
 };
 
@@ -252,7 +252,7 @@ function pad(r, p) { return { x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2
 const sprites = {};
 function loadImg(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i);
-    i.onerror = () => rej(new Error('No se pudo cargar ' + src)); i.src = src; });
+    i.onerror = () => rej(new Error(T`No se pudo cargar ${src}`)); i.src = src; });
 }
 function tint(img, color, alpha) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -384,7 +384,7 @@ class Raid {
         y = clamp(rand(Z.y + 30, Z.y + Z.h - 10) + dir.y * back, Z.y + 20, Z.y + Z.h - 6);
         if (!this.map.blocked(x, y)) break;
       }
-      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || 'Jefe') : null, e.lvl, { boss: !!e.boss }));
+      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss }));
     }
     // unidad del capitán (en campaña el capitán eres tú y colocas tus unidades)
     if (!this.campaign) this.addUnit({ owner: this.captain, type: this.captainType, level: clamp(d + 2, 1, MAX_LEVEL), captain: true });
@@ -492,22 +492,24 @@ class Raid {
 
   /** Añade una unidad aliada. Devuelve un mensaje de error o null. */
   addUnit({ owner, type, level, x, y, epic = false, spec = null, captain = false, player = false }) {
-    if (this.phase !== 'prep') return 'Solo puedes colocar unidades durante la preparación.';
+    if (this.phase !== 'prep') return T('Solo puedes colocar unidades durante la preparación.');
     // Stats: normales por defecto; épicas solo si el viewer paga pociones; Capitán solo para la única unidad del streamer.
     if (captain) {                      // el streamer coloca una sola unidad Capitán (nunca épica)
-      if (this.roster.some(u => u.owner === owner && u.captain)) return 'Ya colocaste a tu Capitán.';
+      if (this.roster.some(u => u.owner === owner && u.captain)) return T('Ya colocaste a tu Capitán.');
       epic = false;
     } else {
       if (epic && this.roster.filter(u => u.owner === owner && u.epic).length >= EPIC_PER_RAID)
-        return `Ya tienes ${EPIC_PER_RAID} unidades épicas en esta raid.`;                            // viewers (y el streamer tras su Capitán): 1 al entrar y 1 más cada 5 min
+        return T`Ya tienes ${EPIC_PER_RAID} unidades épicas en esta raid.`;                            // viewers (y el streamer tras su Capitán): 1 al entrar y 1 más cada 5 min
       this.join(owner);
       const n = this.unitsOf(owner);
-      if (!n && !this.isStreamer(owner) && this.viewerCount >= this.maxPlayers) return 'La raid está llena.';
-      if (n >= this.unitQuota(owner)) return `Ya colocaste ${n === 1 ? 'tu unidad' : `tus ${n} unidades`}. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
+      if (!n && !this.isStreamer(owner) && this.viewerCount >= this.maxPlayers) return T('La raid está llena.');
+      if (n >= this.unitQuota(owner)) return !n ? T`Tu siguiente unidad llega en ${mmss(this.nextUnitIn(owner))}.`
+        : n === 1 ? T`Ya colocaste tu unidad. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`
+        : T`Ya colocaste tus ${n} unidades. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
     }
     if (x == null) [x, y] = this.freeSpot();
-    if (!inRect(x, y, this.map.allyZone)) return 'Coloca la unidad dentro de la zona azul.';
-    if (this.map.blocked(x, y)) return 'No puedes colocar una unidad ahí.';
+    if (!inRect(x, y, this.map.allyZone)) return T('Coloca la unidad dentro de la zona azul.');
+    if (this.map.blocked(x, y)) return T('No puedes colocar una unidad ahí.');
     const u = this.makeUnit(type, 'ally', x, y, owner, level, { epic, spec, captain, player });
     this.units.push(u); this.roster.push(u);
     if (!captain && this.firstAt[owner] == null) this.firstAt[owner] = this.prepElapsed;
@@ -1126,10 +1128,11 @@ class Raid {
       const life = f.huge ? 1.8 : 0.9, k = Math.min(1, f.t / 0.14);
       const pop = (f.huge ? 2.2 : f.big ? 1.7 : 1.35) - (f.huge ? 0.9 : f.big ? 0.45 : 0.35) * (1 - (1 - k) ** 3);   // aparece grande y se asienta
       const rise = f.huge ? f.t * 14 : f.t * 40 * UI_K + (f.big ? 4 : 0), x = f.x + (f.vx || 0) * f.t;
+      const txt = /[a-z]/i.test(f.text) ? T(f.text) : f.text;   // «¡A la espada!»…: se guardan en español y se traducen aquí
       ctx.globalAlpha = Math.min(1, (life - f.t) / 0.35); ctx.textAlign = 'center';
       ctx.font = `900 ${Math.round((15 * UI_K + 2) * pop)}px Segoe UI, sans-serif`;
-      ctx.lineWidth = f.big ? 4 : 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(f.text, x, f.y - rise);
-      ctx.fillStyle = f.color; ctx.fillText(f.text, x, f.y - rise);
+      ctx.lineWidth = f.big ? 4 : 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(txt, x, f.y - rise);
+      ctx.fillStyle = f.color; ctx.fillText(txt, x, f.y - rise);
     });
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -1140,21 +1143,22 @@ class Raid {
     const info = this.phase === 'prep' && !this.campaign;   // línea extra: cuándo puede lanzarla el streamer
     ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, W / 2 - 250, 10, 500, info ? 54 : 44, 12); ctx.fill();
     ctx.textAlign = 'center'; ctx.font = 'bold 20px Segoe UI, sans-serif';
-    const phaseTxt = { prep: 'PREPARACIÓN', battle: '¡BATALLA!', result: this.result && this.result.win ? 'VICTORIA' : 'DERROTA' }[this.phase];
+    const phaseTxt = { prep: T('PREPARACIÓN'), battle: T('¡BATALLA!'), result: this.result && this.result.win ? T('VICTORIA') : T('DERROTA') }[this.phase];
     ctx.fillStyle = this.phase === 'battle' ? '#ff7a5a' : '#f3c45a';
-    ctx.fillText(`${this.campaign ? this.campaign.title : 'Raid de ' + this.captain} · ${phaseTxt}`, W / 2 - 40, info ? 36 : 39);
+    fitText(ctx, `${this.campaign ? this.campaign.title : T`Raid de ${this.captain}`} · ${phaseTxt}`, W / 2 - 40, info ? 36 : 39, 380, 'bold', 20);
     const t = Math.max(0, Math.ceil(this.timer));
     const urgent = t <= 10 && this.phase !== 'result';
     ctx.fillStyle = urgent ? '#ff5a5a' : '#fff';
     const tx = W / 2 + 200, ty = info ? 36 : 39;
+    ctx.font = 'bold 20px Segoe UI, sans-serif';
     ctx.save(); ctx.translate(tx, ty - 7);
     if (urgent) { const z = 1 + 0.35 * Math.max(0, 1 - (Math.ceil(this.timer) - this.timer) * 3); ctx.scale(z, z); }
     ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 0, 7); ctx.restore();
     if (info) {
       const el = this.prepElapsed, early = el < LAUNCH_MIN;
       ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = early ? '#c9c2b0' : '#ffcf6a';
-      ctx.fillText(early ? `El streamer podrá lanzarla en ${mmss(LAUNCH_MIN - el)} · si no, empieza sola en ${mmss(this.timer)}`
-        : `El streamer puede lanzarla en cualquier momento · como tarde en ${mmss(this.timer)}`, W / 2, 56);
+      fitText(ctx, early ? T`El streamer podrá lanzarla en ${mmss(LAUNCH_MIN - el)} · si no, empieza sola en ${mmss(this.timer)}`
+        : T`El streamer puede lanzarla en cualquier momento · como tarde en ${mmss(this.timer)}`, W / 2, 56, 490, '', 12);
     }
     ctx.textAlign = 'left'; ctx.font = '12px Segoe UI, sans-serif';
     ctx.fillStyle = '#0d0f14aa'; roundRect(ctx, 10, H - 30, 230, 22, 6); ctx.fill();
@@ -1166,14 +1170,15 @@ class Raid {
     ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, 14, 14, 150, 34, 10); ctx.fill(); roundRect(ctx, W - 164, 14, 150, 34, 10); ctx.fill();
     const hudIcon = (n, x) => { const im = uiImg(n); if (im) ctx.drawImage(im, x, 15, 32, 32); };
     hudIcon('nav_personajes', 18); hudIcon('nodo_elite', W - 160);
-    ctx.fillStyle = '#8fc4ff'; ctx.fillText(`Aliados: ${a}`, 104, 37);
-    ctx.fillStyle = '#ff8a8a'; ctx.fillText(`Enemigos: ${e}`, W - 74, 37);
+    ctx.fillStyle = '#8fc4ff'; fitText(ctx, T`Aliados: ${a}`, 104, 37, 104, 'bold', 16);
+    ctx.fillStyle = '#ff8a8a'; fitText(ctx, T`Enemigos: ${e}`, W - 74, 37, 104, 'bold', 16);
     if (this.share) {                                  // raid abierta a viewers: código y web para unirse (lo ve el directo)
       const s = this.share, w = 310, x = W - w - 14, y = H - 66;
       ctx.fillStyle = '#0d0f14dd'; roundRect(ctx, x, y, w, 56, 10); ctx.fill();
       ctx.strokeStyle = '#9146ff'; ctx.lineWidth = 2; ctx.stroke();
       ctx.textAlign = 'left'; ctx.font = 'bold 13px Segoe UI, sans-serif'; ctx.fillStyle = '#c9b8ff';
-      ctx.fillText('¡ÚNETE A LA RAID!', x + 12, y + 23);
+      ctx.font = '900 28px Consolas, monospace'; const cw = ctx.measureText(s.code).width;
+      fitText(ctx, T('¡ÚNETE A LA RAID!'), x + 12, y + 23, w - 34 - cw, 'bold', 13);
       ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8'; ctx.fillText(s.site, x + 12, y + 43);
       ctx.textAlign = 'right'; ctx.font = '900 28px Consolas, monospace'; ctx.lineJoin = 'round';
       ctx.lineWidth = 4; ctx.strokeStyle = '#7a4f10'; ctx.strokeText(s.code, x + w - 12, y + 38);
@@ -1189,7 +1194,7 @@ class Raid {
       ctx.fillStyle = this.bossHitT > 0.15 ? '#ffffff' : '#ffd86a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hpShow ?? boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#e8453c'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#ffffff33'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 3);
-      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(`${boss.owner || 'Jefe'} · nv.${boss.lvl}`, W / 2, by - 5);
+      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(T`${T(boss.owner || 'Jefe')} · nv.${boss.lvl}`, W / 2, by - 5);
     }
     if (this.phase === 'battle' && this.bannerT < 1.8) {          // «¡A la batalla!»
       const bt = this.bannerT, inK = Math.min(1, bt / 0.25), out = Math.max(0, (bt - 1.3) / 0.5);
@@ -1198,9 +1203,11 @@ class Raid {
       ctx.fillStyle = '#0008'; ctx.fillRect(0, H / 2 - 60 * (1 - out), W, 120 * (1 - out));
       ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.rotate(-0.04 * (1 - inK));
       ctx.font = '900 72px Segoe UI, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      ctx.lineWidth = 10; ctx.strokeStyle = '#3a0c06'; ctx.strokeText('¡A LA BATALLA!', 0, 0);
+      const go = T('¡A LA BATALLA!'), gw = ctx.measureText(go).width;
+      if (gw > W - 80) ctx.scale((W - 80) / gw, (W - 80) / gw);
+      ctx.lineWidth = 10; ctx.strokeStyle = '#3a0c06'; ctx.strokeText(go, 0, 0);
       const g = ctx.createLinearGradient(0, -36, 0, 36); g.addColorStop(0, '#ffe07a'); g.addColorStop(1, '#ff7a3a');
-      ctx.fillStyle = g; ctx.fillText('¡A LA BATALLA!', 0, 0);
+      ctx.fillStyle = g; ctx.fillText(go, 0, 0);
       ctx.restore(); ctx.textBaseline = 'alphabetic';
     }
     if (this.confetti.length) this.confetti.forEach(c => {
@@ -1218,15 +1225,15 @@ class Raid {
       ctx.fillStyle = '#0d0f14e8'; roundRect(ctx, -230, -70, 460, 140, 16); ctx.fill();
       ctx.strokeStyle = win ? '#f3c45a' : '#e26050'; ctx.lineWidth = 3; ctx.stroke();
       ctx.font = '900 46px Segoe UI, sans-serif'; ctx.lineJoin = 'round';
-      ctx.lineWidth = 7; ctx.strokeStyle = win ? '#7a4f10' : '#4a1010'; ctx.strokeText(win ? '¡VICTORIA!' : 'DERROTA', 0, -12);
-      ctx.fillStyle = win ? '#f3c45a' : '#e26050'; ctx.fillText(win ? '¡VICTORIA!' : 'DERROTA', 0, -12);
+      ctx.lineWidth = 7; ctx.strokeStyle = win ? '#7a4f10' : '#4a1010'; ctx.strokeText(win ? T('¡VICTORIA!') : T('DERROTA'), 0, -12);
+      ctx.fillStyle = win ? '#f3c45a' : '#e26050'; ctx.fillText(win ? T('¡VICTORIA!') : T('DERROTA'), 0, -12);
       ctx.font = '16px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8';
       if (this.result.mvp) {
-        const label = `MVP: ${this.result.mvp}`, tw = ctx.measureText(label).width, im = uiImg('nodo_jefe');
+        const label = T`MVP: ${this.result.mvp}`, tw = ctx.measureText(label).width, im = uiImg('nodo_jefe');
         if (im) ctx.drawImage(im, -tw / 2 - 30, 2, 24, 24);
         ctx.fillText(label, 0, 20);
       }
-      ctx.fillText(this.campaign ? 'Vuelve al mapa de campaña' : `Siguiente raid en ${t} s`, 0, 46);
+      fitText(ctx, this.campaign ? T('Vuelve al mapa de campaña') : T`Siguiente raid en ${t} s`, 0, 46, 440, '', 16);
       ctx.restore();
     }
   }
@@ -1236,6 +1243,14 @@ class Raid {
 function easeOutBack(k) { const c = 1.9; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; }
 function setState(u, s) { if (u.state !== s) { u.state = s; u.animT = 0; } }
 function faceDir(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
+/** fillText que encoge la letra si el texto (traducido) no cabe en `maxW` px. */
+function fitText(ctx, text, x, y, maxW, weight, px, family = 'Segoe UI, sans-serif') {
+  let size = px;
+  ctx.font = `${weight} ${size}px ${family}`.trim();
+  const w = ctx.measureText(text).width;
+  if (w > maxW) { size = Math.max(8, Math.floor(px * maxW / w)); ctx.font = `${weight} ${size}px ${family}`.trim(); }
+  ctx.fillText(text, x, y);
+}
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
@@ -1250,7 +1265,7 @@ function drawZones(ctx, map) {
   roundRect(ctx, E.x, E.y, E.w, E.h, 14); ctx.fill();
   ctx.strokeStyle = '#ff8a8a'; ctx.stroke(); ctx.setLineDash([]);
   ctx.font = 'bold 14px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#dcebff';
-  ctx.fillText('ZONA DE DESPLIEGUE', A.x + A.w / 2, A.y + 22);
+  fitText(ctx, T('ZONA DE DESPLIEGUE'), A.x + A.w / 2, A.y + 22, A.w - 16, 'bold', 14);
   // flecha con la dirección del ataque
   const d = map.dir, cx = A.x + A.w / 2 + d.x * (A.w / 2 + 34), cy = A.y + A.h / 2 + d.y * (A.h / 2 + 34);
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(d.y, d.x)); ctx.globalAlpha = 0.5 + pulse * 0.6;
@@ -1343,7 +1358,7 @@ function drawBars(ctx, u) {
   ctx.fillRect(bx, by, bw * u.hp / u.maxHp, bh);
   if (u.owner) {
     ctx.font = `bold ${Math.round((u.boss ? 13 : 11) * UI_K + 2)}px Segoe UI, sans-serif`; ctx.textAlign = 'center';
-    const label = `${u.captain && !u.boss ? '★ ' : ''}${u.epic ? '✦ ' : ''}${u.owner} · ${u.lvl}`;
+    const label = `${u.captain && !u.boss ? '★ ' : ''}${u.epic ? '✦ ' : ''}${u.team === 'enemy' ? T(u.owner) : u.owner} · ${u.lvl}`;
     ctx.lineWidth = 3; ctx.strokeStyle = '#000c'; ctx.strokeText(label, u.x, by - 3);
     ctx.fillStyle = u.boss ? '#ff9a7a' : u.player ? '#ffd86a' : u.epic ? '#d9b0ff' : '#ffffff';
     ctx.fillText(label, u.x, by - 3);

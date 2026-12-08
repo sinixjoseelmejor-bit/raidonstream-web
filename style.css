@@ -642,3 +642,4 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .raidside .share-foot { gap: 6px; font-size: 12px; }
 .raidside #rsPick { min-height: 70px; }
 .raidside .share-foot span { white-space: nowrap; }
+.lang-sel { background: #262a35; color: #e8e4d8; border: 1px solid #3a4050; border-radius: 6px; padding: 3px 4px; font-size: 12px; cursor: pointer; }

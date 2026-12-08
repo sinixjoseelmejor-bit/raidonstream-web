@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RaidOnStream</title>
-<link rel="stylesheet" href="style.css?v=20261208210212">
+<link rel="stylesheet" href="style.css?v=20261208212103">
 </head>
 <body>
 <header class="topbar">
@@ -23,6 +23,7 @@
     <span title="Llaves"><img class="ico px" src="assets/ui/llave.png" width="32" height="32" alt=""><b id="wKeys">0</b></span>
     <span title="Pociones"><img class="ico px" src="assets/ui/pocion.png" width="32" height="32" alt=""><b id="wPotions">0</b></span>
     <span title="Raids activas"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""><b id="wSlots">0/3</b></span>
+    <select class="lang-sel" id="langSel" title="Idioma" data-no-i18n></select>
     <button class="mute-btn" id="muteBtn" title="Sonido"><img class="ico px" src="assets/ui/sonido_on.png" width="32" height="32" alt=""></button>
   </div>
 </header>
@@ -160,16 +161,22 @@
 <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toasts"></div>
 
-<script src="juice.js?v=20261208210212"></script>
-<script src="icons.js?v=20261208210212"></script>
-<script src="stats.js?v=20261208210212"></script>
-<script src="enemies.js?v=20261208210212"></script>
-<script src="engine.js?v=20261208210212"></script>
-<script src="map.js?v=20261208210212"></script>
-<script src="cofres.js?v=20261208210212"></script>
-<script src="app.js?v=20261208210212"></script>
-<script src="campaign.js?v=20261208210212"></script>
-<script src="twitch.js?v=20261208210212"></script>
-<script src="multi.js?v=20261208210212"></script>
+<script src="i18n.js?v=20261208212103"></script>
+<script src="i18n_html.js?v=20261208212103"></script>
+<script src="i18n_app.js?v=20261208212103"></script>
+<script src="i18n_play.js?v=20261208212103"></script>
+<script src="i18n_online.js?v=20261208212103"></script>
+<script>i18nDom();</script>  <!-- antes de icons.js, que cambia los emoji por imágenes y parte los textos -->
+<script src="juice.js?v=20261208212103"></script>
+<script src="icons.js?v=20261208212103"></script>
+<script src="stats.js?v=20261208212103"></script>
+<script src="enemies.js?v=20261208212103"></script>
+<script src="engine.js?v=20261208212103"></script>
+<script src="map.js?v=20261208212103"></script>
+<script src="cofres.js?v=20261208212103"></script>
+<script src="app.js?v=20261208212103"></script>
+<script src="campaign.js?v=20261208212103"></script>
+<script src="twitch.js?v=20261208212103"></script>
+<script src="multi.js?v=20261208212103"></script>
 </body>
 </html>

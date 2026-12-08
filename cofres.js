@@ -19,19 +19,19 @@ const CHEST_CONV = {
 const RANGE = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);   // 1..10 → [1,2,…,10]
 const LOW = 'x';                                                           // probabilidad baja
 
-/* Cada cofre: name, color, where (dónde se consigue) y el contenido.
+/* Cada cofre: name, short (solo el tipo: «plata», para no recortar name, que va traducido), color, where (dónde se consigue) y el contenido.
    Contenido: listas de cantidades posibles (sale una al azar) o LOW.
    gold · meat · common · uncommon · rare (pergaminos) · potion · hero */
 const CHESTS = {
-  bronce: { name: 'Cofre de bronce', color: '#c9813f', where: 'Al ganar una raid.',
+  bronce: { name: T('Cofre de bronce'), short: T('bronce'), color: '#c9813f', where: T('Al ganar una raid.'),
     gold: [3, 5, 7], common: [1, 3], uncommon: [1] },
-  plata: { name: 'Cofre de plata', color: '#a9b4c2', where: 'MVP de una raid ganada en un nivel normal.',
+  plata: { name: T('Cofre de plata'), short: T('plata'), color: '#a9b4c2', where: T('MVP de una raid ganada en un nivel normal.'),
     gold: [7, 10, 15], meat: LOW, uncommon: [1] },
-  oro: { name: 'Cofre de oro', color: '#e2b23c', where: 'MVP de una raid ganada en un nivel élite o de jefe.',
+  oro: { name: T('Cofre de oro'), short: T('oro'), color: '#e2b23c', where: T('MVP de una raid ganada en un nivel élite o de jefe.'),
     gold: [10, 15, 20, 25], meat: [1, 3], uncommon: [1, 2], rare: [1] },
-  consuelo: { name: 'Cofre de consuelo', color: '#8a8378', where: 'Al perder una raid.',
+  consuelo: { name: T('Cofre de consuelo'), short: T('consuelo'), color: '#8a8378', where: T('Al perder una raid.'),
     gold: [1, 2, 3, 5], potion: RANGE(1, 10) },
-  mazmorra: { name: 'Cofre de mazmorra', color: '#4f8a6a', keys: 8, where: 'Se compra con llaves.',
+  mazmorra: { name: T('Cofre de mazmorra'), short: T('mazmorra'), color: '#4f8a6a', keys: 8, where: T('Se compra con llaves.'),
     gold: [25, 50, 75], meat: [1, 3], common: [3, 4], uncommon: [2, 5], rare: [2, 4], potion: [1, 2], hero: [1] },
 };
 
@@ -93,12 +93,12 @@ function rollChestLoot(key, rng = Math.random) {
 /** Resumen de lo que puede salir, para el catálogo de cofres. */
 function chestSummary(key) {
   const C = CHESTS[key], V = CHEST_CONV, p = [];
-  const span = (v, m) => v === LOW ? 'a veces' : v.length === 1 ? `${v[0] * m}` : `${Math.min(...v) * m}–${Math.max(...v) * m}`;
+  const span = (v, m) => v === LOW ? T('a veces') : v.length === 1 ? `${v[0] * m}` : `${Math.min(...v) * m}–${Math.max(...v) * m}`;
   if (C.gold) p.push(`${span(C.gold, V.gold)} 🪙`);
-  if (C.common) p.push(`${span(C.common, V.scroll)} cartas comunes`);
-  if (C.uncommon) p.push(`${span(C.uncommon, V.scroll)} cartas poco comunes`);
-  if (C.rare) p.push(`${span(C.rare, V.scroll)} cartas raras o mejores`);
-  if (C.hero) p.push(`${V.heroCards} cartas de un héroe mítico o legendario`);
+  if (C.common) p.push(T`${span(C.common, V.scroll)} cartas comunes`);
+  if (C.uncommon) p.push(T`${span(C.uncommon, V.scroll)} cartas poco comunes`);
+  if (C.rare) p.push(T`${span(C.rare, V.scroll)} cartas raras o mejores`);
+  if (C.hero) p.push(T`${V.heroCards} cartas de un héroe mítico o legendario`);
   if (C.meat) p.push(`${span(C.meat, V.meat)} 🔑`);
   if (C.potion) p.push(`${span(C.potion, V.potion)} 🧪`);
   return p.join(' · ');

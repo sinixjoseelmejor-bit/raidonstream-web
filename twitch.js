@@ -26,7 +26,7 @@ const twToken = () => localStorage.getItem(TW_TOKEN_KEY);
 
 function twitchLogin() {
   if (!TWITCH.clientId) {
-    toast('Falta el <b>Client ID</b> de Twitch: pégalo en <code>twitch.js</code> (los pasos están en el README).', 'err');
+    toast(T('Falta el <b>Client ID</b> de Twitch: pégalo en <code>twitch.js</code> (los pasos están en el README).'), 'err');
     return;
   }
   const state = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
@@ -78,7 +78,7 @@ function twitchLogout() {
   P.twitch = null; persist();
   renderTwitch();
   if (S.screen === 'menu') renderMenu();
-  toast('Has desconectado tu cuenta de Twitch.');
+  toast(T('Has desconectado tu cuenta de Twitch.'));
 }
 
 /** Vuelta desde Twitch: el token llega en el #hash, los errores en la ?query. */
@@ -90,20 +90,20 @@ async function twitchCallback() {
   const expected = sessionStorage.getItem(TW_STATE_KEY);
   sessionStorage.removeItem(TW_STATE_KEY);
   if (query.has('error')) {
-    const why = query.get('error') === 'access_denied' ? 'has cancelado la conexión' : (query.get('error_description') || query.get('error'));
-    toast(`Twitch: no se ha conectado (${esc(why)}).`, 'err');
+    const why = query.get('error') === 'access_denied' ? T('has cancelado la conexión') : (query.get('error_description') || query.get('error'));
+    toast(T`Twitch: no se ha conectado (${esc(why)}).`, 'err');
     return true;
   }
-  if (!expected || hash.get('state') !== expected) { toast('Twitch: la respuesta no es válida, vuelve a intentarlo.', 'err'); return true; }
+  if (!expected || hash.get('state') !== expected) { toast(T('Twitch: la respuesta no es válida, vuelve a intentarlo.'), 'err'); return true; }
   const token = hash.get('access_token');
   try {
     const u = await twitchUser(token);
     localStorage.setItem(TW_TOKEN_KEY, token);
     twitchApply(u);
-    const t = toast(`<span class="tw-ok">${TW_GLITCH}</span> ¡Conectado como <b>${esc(P.twitch.name)}</b>!`, 'win');
+    const t = toast(`<span class="tw-ok">${TW_GLITCH}</span> ${T`¡Conectado como <b>${esc(P.twitch.name)}</b>!`}`, 'win');
     t.classList.add('tw-toast');
   } catch (e) {
-    toast('Twitch: no se pudo leer tu usuario (' + esc(e.message) + ').', 'err');
+    toast(T`Twitch: no se pudo leer tu usuario (${esc(Tx(e.message))}).`, 'err');
   }
   return true;
 }
@@ -120,31 +120,31 @@ async function twitchCheck() {
     localStorage.removeItem(TW_TOKEN_KEY);
     P.twitch = null; persist(); renderTwitch();
     if (S.screen === 'menu') renderMenu();
-    toast('Tu sesión de Twitch ha caducado. Vuelve a conectarte.', 'err');
+    toast(T('Tu sesión de Twitch ha caducado. Vuelve a conectarte.'), 'err');
   }
 }
 
 // ---------- interfaz ----------
-const twButton = (label = 'Conectar con Twitch', cls = '') =>
+const twButton = (label = T('Conectar con Twitch'), cls = '') =>
   `<button class="tw-btn ${cls}" data-tw="login" type="button">${TW_GLITCH}<span>${label}</span></button>`;
 
 function renderTwitch() {
   const on = !!P.twitch;
   // barra superior
   $('twitchChip').innerHTML = on
-    ? `<button class="tw-chip" data-tw="menu" type="button" title="Conectado con Twitch como ${esc(P.twitch.login)}">
+    ? `<button class="tw-chip" data-tw="menu" type="button" title="${T`Conectado con Twitch como ${esc(P.twitch.login)}`}">
          <img src="${esc(P.twitch.avatar)}" alt="" referrerpolicy="no-referrer"><span>${esc(P.twitch.name)}</span>${TW_GLITCH}</button>`
-    : twButton('Conectar', 'small');
+    : twButton(T('Conectar'), 'small');
   // menú principal
   $('twitchBox').innerHTML = on
     ? `<div class="tw-profile">
          <img class="tw-avatar" src="${esc(P.twitch.avatar)}" alt="" referrerpolicy="no-referrer">
          <div><div class="tw-name">${esc(P.twitch.name)}</div>
-           <div class="tw-sub">${TW_GLITCH} Conectado con Twitch</div></div>
-         <button class="tw-out" data-tw="logout" type="button">Desconectar</button>
+           <div class="tw-sub">${TW_GLITCH} ${T('Conectado con Twitch')}</div></div>
+         <button class="tw-out" data-tw="logout" type="button">${T('Desconectar')}</button>
        </div>`
-    : `${twButton('Conectar con Twitch', 'big')}
-       <div class="tw-or"><span>o juega como invitado</span></div>`;
+    : `${twButton(T('Conectar con Twitch'), 'big')}
+       <div class="tw-or"><span>${T('o juega como invitado')}</span></div>`;
   $('guestName').classList.toggle('hidden', on);
   // sin cuenta de Twitch no se muestran monedas, llaves, pociones ni raids (solo el botón de sonido)
   document.querySelector('.wallet').classList.toggle('guest', !on);
