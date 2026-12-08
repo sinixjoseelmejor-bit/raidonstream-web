@@ -583,3 +583,6 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .lobby-empty h3 { margin: 0 0 8px; color: #f3c45a; }
 .lobby-empty p { margin: 8px 0; line-height: 1.5; }
 .lobby-empty .btn { margin: 10px 0 6px; }
+
+/* ---------- Invitado (sin Twitch): sin cartera en la barra ---------- */
+.wallet.guest > span { display: none; }

@@ -142,6 +142,9 @@ function renderTwitch() {
     : `${twButton('Conectar con Twitch', 'big')}
        <div class="tw-or"><span>o juega como invitado</span></div>`;
   $('guestName').classList.toggle('hidden', on);
+  // sin cuenta de Twitch no se muestran monedas, llaves, pociones ni raids (solo el botón de sonido)
+  document.querySelector('.wallet').classList.toggle('guest', !on);
+  $('menuStats').classList.toggle('hidden', !on);
 }
 
 document.addEventListener('click', e => {
