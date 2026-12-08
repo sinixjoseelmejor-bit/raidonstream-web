@@ -541,3 +541,30 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .tw-chip { padding: 0 8px 0 3px; }
 @media (min-width: 1560px) { .tw-chip span { display: inline; } }
 .topbar nav { flex: 1 1 auto; }
+
+/* ---------- Raids compartidas: código del streamer y diálogo «Unirse a la raid» ---------- */
+.share-box { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 12px solid;
+  border-image: url(assets/ui/marcos/panel_peq_oro.png) 4 fill stretch; image-rendering: pixelated; }
+.share-box.hidden { display: none; }
+.share-box .share-open { width: 100%; }
+.share-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #c9c2b0; text-transform: uppercase; letter-spacing: .5px; }
+.share-dot { font-size: 11px; color: #e0b050; text-transform: none; letter-spacing: 0; }
+.share-dot::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: #e0b050; border-radius: 50%; vertical-align: 0; }
+.share-dot.on { color: #6fd06f; }
+.share-dot.on::before { background: #4cd964; box-shadow: 0 0 6px #4cd964; animation: mpPulse 1.6s infinite; }
+.share-code { font: 900 34px/1.1 Consolas, 'Courier New', monospace; letter-spacing: 8px; text-align: center; color: #ffd86a;
+  text-shadow: 0 2px 0 #7a4f10, 0 0 18px #ffd86a55; cursor: pointer; user-select: all; padding: 2px 0 2px 8px; }
+.share-code:hover { color: #fff0b0; }
+.share-link { display: flex; gap: 6px; align-items: center; }
+.share-link input { flex: 1; min-width: 0; font-size: 12px; padding: 4px 6px; }
+.share-link .btn, .share-foot .btn { font-size: 12px; padding: 0 8px; white-space: nowrap; }
+.share-foot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.code-input { display: block; width: 260px; margin: 12px auto; text-align: center; font: 900 38px Consolas, 'Courier New', monospace;
+  letter-spacing: 10px; text-transform: uppercase; color: #ffd86a; padding: 6px 0 6px 10px; }
+.code-input::placeholder { color: #ffd86a33; }
+.join-as { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0 4px; color: #d8d2c0; font-size: 14px; }
+.join-as .tw-glitch { width: 16px; height: 16px; color: #9146ff; vertical-align: -3px; }
+.join-as .tw-or { width: 260px; }
+.join-actions { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+.join-actions .btn.primary { margin-top: 0; }
+@keyframes mpPulse { 50% { opacity: .45; } }

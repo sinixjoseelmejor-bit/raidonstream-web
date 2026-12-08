@@ -38,6 +38,7 @@
     <label class="namefield" id="guestName">Tu nombre de jugador <input id="playerName" maxlength="20"></label>
     <div class="menu-buttons">
       <button class="btn big primary" data-go="campana"><img class="ico px" src="assets/ui/nav_campana.png" width="32" height="32" alt=""> Campaña</button>
+      <button class="btn big primary join-raid" data-mp="join-dialog"><img class="ico px" src="assets/ui/espacio_raid.png" width="32" height="32" alt=""> Unirse a la raid</button>
       <button class="btn big primary" data-go="lobby"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""> Raids online</button>
       <button class="btn big" data-go="personajes"><img class="ico px" src="assets/ui/nav_personajes.png" width="32" height="32" alt=""> Personajes</button>
       <button class="btn big" data-go="cofres"><img class="ico px" src="assets/ui/cofre_madera.png" width="32" height="32" alt=""> Cofres</button>
@@ -65,6 +66,7 @@
       <h3 id="rsCaptain"></h3>
       <div class="muted small" id="rsInfo"></div>
       <div class="muted small">Jugadores: <b id="rsPlayers"></b></div>
+      <div class="share-box hidden" id="rsShare"></div>
       <div class="status-box" id="rsStatus"></div>
       <h4>Tu unidad</h4>
       <div class="pick" id="rsPick"></div>
@@ -155,5 +157,6 @@
 <script src="app.js"></script>
 <script src="campaign.js"></script>
 <script src="twitch.js"></script>
+<script src="multi.js"></script>
 </body>
 </html>

@@ -406,6 +406,20 @@ function drawCellOverlay(ctx, map) {
   }
 }
 
+// ---------- Mapa solo con la lógica (sin dibujo): lo usa el servidor de raids ----------
+/** Texto con una cifra por casilla (0 libre · 1 bloqueada · 2 agua · 3 fuego). */
+const cellsToText = cells => Array.from(cells).join('');
+function mapFromCells(seed, orient, text) {
+  const O = ORIENTS[orient];
+  if (!O || typeof text !== 'string' || text.length !== COLS * ROWS || /[^0-3]/.test(text)) return null;
+  const cells = Uint8Array.from(text, ch => +ch);
+  const map = { seed, biome: '', biomeName: '', cells, solids: [], orient, orientName: O.name, dir: O.dir, face: O.face,
+    allyZone: O.ally, enemyZone: O.enemy };
+  map.cellAt = (x, y) => cellAt(map.cells, x, y);
+  map.blocked = (x, y) => cellAt(map.cells, x, y) === C_BLOCK;
+  return map;
+}
+
 // ---------- Navegación: campo de distancias hacia el bando contrario ----------
 // Un BFS multi-origen por bando; cada unidad baja por el gradiente.
 function distanceField(map, targets) {

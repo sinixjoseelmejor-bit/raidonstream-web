@@ -1,0 +1,369 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — raids compartidas: el streamer abre su raid y los viewers se unen
+   con un código de 5 caracteres o con el enlace  https://…/?raid=CÓDIGO
+
+   · La batalla se simula en el SERVIDOR (carpeta servidor/), con este mismo motor.
+   · El streamer y los viewers son clientes: mandan órdenes ("coloca esta unidad",
+     "empieza la batalla") y dibujan la "foto" del estado que llega 10 veces por segundo.
+   · Si al streamer se le cae internet o minimiza la pestaña, la raid sigue.
+   ========================================================= */
+const MP_SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  ? 'ws://127.0.0.1:8787'                                  // npx wrangler dev (carpeta servidor/)
+  : 'wss://salas.squarerootstudiogame.com';
+const MP_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // sin 0/O ni 1/I: no se confunden al leerlos en el directo
+const MP_PREP = 5 * 60;                                    // al abrir la raid, la preparación dura 5 min
+const MP_PENDING = 'ros_raid_pendiente';
+const MP = { role: null, ws: null, code: null, online: false, me: null, placing: false, nViewers: 0, create: null };
+
+const mpBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const mpLink = code => mpBase() + '?raid=' + code;
+const mpSite = () => (location.host + location.pathname.replace(/index\.html$/, '')).replace(/\/$/, '');
+const mpNewCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => MP_CHARS[b % MP_CHARS.length]).join('');
+const mpNorm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+const mpSend = obj => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(obj)); };
+const mpSocket = (code, q) => new WebSocket(`${MP_SERVER}/sala/${code}?${new URLSearchParams(q)}`);
+/** La raid que se juega en el servidor (la del streamer o la del viewer). */
+const mpRemote = () => S.raids.find(r => r.remote) || null;
+
+function mpClose() {
+  const ws = MP.ws;
+  Object.assign(MP, { role: null, ws: null, code: null, online: false, placing: false, nViewers: 0, create: null });
+  if (ws) { ws.onclose = null; try { ws.close(1000); } catch { } }
+}
+
+/* ---------------- Raid espejo: dibuja lo que manda el servidor ---------------- */
+/** Convierte `r` en espejo: deja de simular y se vacía hasta que llegue la primera foto. */
+function mpMirror(r, guest) {
+  Object.assign(r, { remote: true, guest, units: [], roster: [], projectiles: [], floaters: [], rings: [], particles: [],
+    fires: [], corpses: [], npcQueue: [], _byId: new Map() });
+}
+
+Raid.prototype.applySnap = function (s, first = false) {
+  const prev = this.phase;
+  Object.assign(this, { phase: s.ph, timer: s.tm, prepTotal: s.pt, firstAt: s.fa || {} });
+  this.shake = Math.max(this.shake, s.sh || 0);
+  const byId = this._byId || (this._byId = new Map());
+  const seen = new Set();
+  for (const [id, type, ally, x, y, hp, maxHp, state, dir, dead, owner, lvl, fl, animT, dmg] of s.u) {
+    seen.add(id);
+    let u = byId.get(id);
+    if (!u) {
+      u = this.makeUnit(type, ally ? 'ally' : 'enemy', x, y, owner || null, lvl, { epic: fl & 1, captain: fl & 2, boss: fl & 4 });
+      Object.assign(u, { id, maxHp, hp, hpShow: hp, dir, state, animT, dmg: dmg || 0, player: !!owner && owner === MP.me });
+      if (dead) { u.dead = true; u.deadT = 1; }
+      else if (!first && this.phase === 'prep' && ally) u.spawnT = 0;     // cae desde arriba, como en local
+      byId.set(id, u); this.units.push(u);
+      if (fl & 8) this.roster.push(u);
+      continue;
+    }
+    u.tx = x; u.ty = y; u.dir = dir; u.maxHp = maxHp; u.dmg = dmg || 0;
+    if (hp < u.hp - 0.01) {                                        // ha recibido un golpe
+      u.flash = 0.12; u.hitT = 0.18;
+      this.burst(u.x, u.y - 10 * u.scale, u.team === 'ally' ? '#c03a3a' : '#e8e0d0', 4);
+      if (u.boss) this.bossHitT = 0.25;
+      if (Math.random() < 0.5) this.sfx(hp < u.hp - u.maxHp * 0.15 ? 'hitHeavy' : 'hit');
+    }
+    u.hp = hp;
+    if (state !== u.state) { u.state = state; u.animT = animT; }
+    else if (animT < u.animT - 0.15) u.animT = animT;               // empezó otro ataque
+    if (dead && !u.dead) {
+      u.dead = true; u.deadT = 0; u.state = 'idle';
+      this.burst(u.x, u.y - 10 * u.scale, '#ffffff', 14);
+      this.burst(u.x, u.y - 10 * u.scale, u.team === 'ally' ? '#8fc4ff' : '#ff8a6a', 8);
+      this.rings.push({ x: u.x, y: u.y, r: 10 * u.scale, t: 0, color: '#ffffff' });
+      this.sfx(u.boss ? 'bossDie' : 'death');
+      if (u.boss) { this.addShake(0.8); this.punch = { x: u.x, y: u.y - 20 * SIZE, t: 0 }; }
+    }
+  }
+  for (const u of this.units) if (!seen.has(u.id) && !u.dead) { u.dead = true; u.deadT = 1.2; }   // desaparecida (invocación, etc.)
+  this.units = this.units.filter(u => seen.has(u.id) || (u.dead && u.deadT < 1.5));
+  for (const id of [...byId.keys()]) if (!seen.has(id) && !this.units.some(u => u.id === id)) byId.delete(id);
+
+  this.projectiles = s.p.map(([kind, x, y, tid, speed, prog]) => {
+    const target = byId.get(tid) || { x, y, scale: 2, dead: true };
+    const d = Math.hypot(target.x - x, target.y - 22 * (target.scale / 2) - y);
+    return { kind, x, y, target, speed, prog, d0: prog < 0.99 ? d / (1 - prog) : d };
+  });
+  s.f.forEach(([x, y, text, color, vx, big, huge]) => this.floaters.push({ x, y, text, color, vx, big: !!big, huge: !!huge, t: 0 }));
+  s.rg.forEach(([x, y, r, color]) => this.rings.push({ x, y, r, color, t: 0 }));
+  this.fires = s.fi.map(([x, y, r, left, seed]) => ({ x, y, r, until: this.time + left, seed }));
+  this.corpses = s.c.map(([x, y]) => ({ x, y }));
+
+  if (!first && prev !== this.phase) {
+    if (this.phase === 'battle') { this.bannerT = 0; this.sfx('horn'); }
+    if (this.phase === 'result' && s.res) {
+      this.result = s.res; this.resultT = 0; this.sfx(s.res.win ? 'victory' : 'defeat');
+      if (s.res.win) this.celebrate();
+      if (this.onEnd) this.onEnd(this, s.res.win);
+    }
+  }
+  if (first) { this.result = s.res; this.resultT = 9; this.bannerT = this.phase === 'battle' ? 9 : 99; }
+};
+
+/** El cliente no simula: solo anima lo que llega del servidor. */
+Raid.prototype.remoteUpdate = function (dt) {
+  this.bannerT += dt; this.resultT += dt; this.bossHitT = Math.max(0, this.bossHitT - dt);
+  if (this.punch && (this.punch.t += dt) > 0.5) this.punch = null;
+  if (this.confetti.length) this.confetti = this.confetti.filter(c => { c.vy += 60 * dt; c.x += (c.vx + Math.sin(this.time * 3 + c.w) * 40) * dt; c.y += c.vy * dt; c.r += c.vr * dt; return c.y < H + 20; });
+  if (this.phase !== 'result') this.timer = Math.max(0, this.timer - dt);
+  if (this.phase !== 'result' && this.timer <= 10 && this.timer > 0) {
+    const sec = Math.ceil(this.timer);
+    if (sec !== this.lastTick) { this.lastTick = sec; this.sfx('tick'); }
+  }
+  this.time += dt;
+  const k = Math.min(1, dt * 12);
+  this.units.forEach(u => {
+    this.animUnit(u, dt);
+    if (u.tx != null) { u.x += (u.tx - u.x) * k; u.y += (u.ty - u.y) * k; }
+  });
+  this.projectiles = this.projectiles.filter(p => {
+    const t = p.target, tx = t.x, ty = t.y - 22 * (t.scale / 2);
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    p.angle = Math.atan2(dy, dx); p.prog = clamp(1 - d / (p.d0 || 1), 0, 1);
+    if (d < 12 * SIZE + 2) return false;
+    p.x += dx / d * Math.min(d, p.speed * dt); p.y += dy / d * Math.min(d, p.speed * dt);
+    return true;
+  });
+  this.floaters = this.floaters.filter(f => (f.t += dt) < (f.huge ? 1.8 : 0.9));
+  this.rings = this.rings.filter(r => (r.t += dt) < 0.6);
+  this.particles = this.particles.filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 300) * dt; return p.t < p.life; });
+  this.shake = Math.max(0, this.shake - dt);
+};
+
+/* =====================================================================
+   STREAMER
+   ===================================================================== */
+/** Botón «Crear código»: la raid de campaña actual pasa a jugarse en el servidor. */
+function mpHostOpen() {
+  const r = campRaid(); if (!r || r.remote) return;
+  if (MP.role === 'viewer') { toast('Sal primero de la raid a la que te uniste.', 'err'); return; }
+  if (MP.role !== 'host') mpHostConnect(mpNewCode());
+  mpToServer(r);
+  Juice.sfx('placeEpic');
+}
+
+/** Manda el nivel `r` al servidor (mapa, enemigos y lo que el streamer ya colocó) y lo convierte en espejo. */
+function mpToServer(r) {
+  const c = r.campaign;
+  const units = r.roster.filter(u => u.player)
+    .map(u => ({ type: u.type, level: u.lvl, spec: P.chars[u.type].spec, epic: u.epic, x: u.x, y: u.y }));
+  MP.create = { t: 'create',
+    raid: { title: c.title, act: c.act, node: c.node, difficulty: r.difficulty, seed: r.mapSeed, enemies: c.enemies, prep: MP_PREP },
+    map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units };
+  mpMirror(r, false);
+  r.timer = MP_PREP; r.prepTotal = MP_PREP;
+  r.share = { code: MP.code, site: mpSite() };
+  if (MP.online) { mpSend(MP.create); MP.create = null; }   // si no, se manda al conectar
+  if (S.screen === 'raid') renderRaidScreen();
+}
+
+function mpHostConnect(code) {
+  const ws = mpSocket(code, { rol: 'host', n: P.name });
+  Object.assign(MP, { role: 'host', ws, code, online: false, me: P.name });
+  ws.onmessage = e => { try { mpHostMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  ws.onclose = () => {
+    if (MP.ws !== ws) return;
+    MP.online = false; mpRenderShare();
+    setTimeout(() => { if (MP.ws === ws && MP.role === 'host') mpHostConnect(code); }, 2000);   // reconecta solo; la raid sigue en el servidor
+  };
+  mpRenderShare();
+}
+
+function mpHostClose() {
+  mpSend({ t: 'close' });
+  const r = mpRemote();
+  mpClose();
+  if (r && !r.guest) leaveCampaignRaid();     // el nivel se jugaba en el servidor: se pierde
+  toast('Has cerrado la sala. Los viewers se han desconectado.');
+}
+
+function mpHostMsg(m) {
+  if (m.t === 'welcome') {
+    MP.online = true; MP.me = m.name;
+    if (MP.create) { mpSend(MP.create); MP.create = null; }
+    mpRenderShare();
+  } else if (m.t === 'init') {
+    const r = mpRemote(); if (!r || r.guest) return;
+    mpMirror(r, false);
+    r.share = { code: MP.code, site: mpSite() };
+    r.applySnap(m, true);
+    if (S.screen === 'raid') renderRaidScreen();
+  } else if (m.t === 'snap') {
+    const r = mpRemote(); if (r && !r.guest) r.applySnap(m);
+  } else if (m.t === 'viewers') {
+    MP.nViewers = m.n;
+    if (m.joined) { toast(`📡 <b>${esc(m.joined)}</b> se ha unido a tu raid.`); Juice.sfx('coin'); }
+    mpRenderShare();
+  } else if (m.t === 'placed') mpPlaced(m);
+  else if (m.t === 'error') toast(esc(m.err), 'err');
+  else if (m.t === 'replaced') {
+    const r = mpRemote();
+    mpClose();
+    if (r && !r.guest) leaveCampaignRaid();
+    toast('Has abierto esta sala en otra pestaña: aquí se ha cerrado.', 'err');
+  }
+}
+
+/** Panel de la raid (streamer): botón para abrirla o el código y el enlace. */
+function mpRenderShare() {
+  const box = $('rsShare'); if (!box) return;
+  const r = curRaid();
+  const show = r && r.campaign && !r.guest;
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  if (!r.remote || MP.role !== 'host') {
+    box.innerHTML = `<button class="btn primary share-open" data-mp="open">📡 Crear código para viewers</button>
+      <div class="muted small">Tus viewers podrán unirse a esta raid con un código o un enlace y colocar sus personajes.</div>`;
+    return;
+  }
+  const n = MP.nViewers;
+  box.innerHTML = `
+    <div class="share-head"><span>Código de la raid</span><span class="share-dot ${MP.online ? 'on' : ''}">${MP.online ? 'en línea' : 'conectando…'}</span></div>
+    <div class="share-code" title="Copiar el código" data-mp="copy-code">${esc(MP.code)}</div>
+    <div class="share-link"><input readonly value="${esc(mpLink(MP.code))}" data-mp="select"><button class="btn small" data-mp="copy-link">Copiar enlace</button></div>
+    <div class="share-foot"><span>👥 <b>${n}</b> viewer${n === 1 ? '' : 's'} conectado${n === 1 ? '' : 's'}</span>
+      <button class="btn small danger" data-mp="close">Cerrar sala</button></div>`;
+}
+
+async function mpCopy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(`${what} copiado: <b>${esc(text)}</b>`); }
+  catch { toast('No se pudo copiar: selecciónalo y cópialo a mano.', 'err'); }
+}
+
+/* =====================================================================
+   VIEWER
+   ===================================================================== */
+function mpJoinDialog(code = '') {
+  const tw = !!P.twitch;
+  $('modalBox').innerHTML = `
+    <h2>📡 Unirse a la raid</h2>
+    <p class="muted">Escribe el código que da el streamer en su directo.</p>
+    <input id="joinCode" class="code-input" maxlength="5" value="${esc(mpNorm(code))}" placeholder="ABCDE" autocomplete="off" spellcheck="false">
+    <div class="join-as">${tw ? `Entrarás como <b>${esc(P.twitch.name)}</b> ${TW_GLITCH}`
+      : `Entrarás como invitado: <b>${esc(P.name)}</b><div class="tw-or"><span>o con tu cuenta</span></div>${twButton('Conectar con Twitch', 'small')}`}</div>
+    <div class="join-actions"><button class="btn" data-mp="cancel">Cancelar</button><button class="btn primary" data-mp="join">Unirse</button></div>`;
+  $('modal').classList.remove('hidden');
+  const inp = $('joinCode');
+  inp.focus(); inp.select();
+  inp.addEventListener('input', () => { inp.value = mpNorm(inp.value); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') mpJoinFromDialog(); });
+}
+function mpJoinFromDialog() {
+  const code = mpNorm($('joinCode').value);
+  if (code.length !== 5) { toast('El código tiene 5 letras o números.', 'err'); Juice.shake($('joinCode')); return; }
+  $('modal').classList.add('hidden');
+  mpJoin(code);
+}
+/** Antes de ir a Twitch a conectarse: recuerda el código para entrar al volver. */
+function mpBeforeRedirect() {
+  const c = $('joinCode') && !$('modal').classList.contains('hidden') ? mpNorm($('joinCode').value) : MP.role === 'viewer' ? MP.code : '';
+  if (c && c.length === 5) sessionStorage.setItem(MP_PENDING, c);
+}
+
+function mpJoin(code) {
+  code = mpNorm(code);
+  if (MP.role === 'host') { toast('Estás compartiendo tu raid: ciérrala antes de unirte a otra.', 'err'); return; }
+  mpLeave(true);
+  const ws = mpSocket(code, { rol: 'viewer', n: P.name });
+  Object.assign(MP, { role: 'viewer', ws, code, me: P.name, online: false, placing: false });
+  history.replaceState(null, '', '?raid=' + code);
+  const t = toast(`Conectando con la raid <b>${esc(code)}</b>…`);
+  ws.onopen = () => { MP.online = true; };
+  ws.onmessage = e => { try { mpViewerMsg(JSON.parse(e.data), t); } catch (err) { console.error(err); } };
+  ws.onclose = () => {
+    if (MP.ws !== ws) return;
+    const had = !!mpRemote();
+    mpLeave(true);
+    toast(had ? 'Se ha perdido la conexión con la raid.' : 'No se pudo conectar con el servidor de raids.', 'err');
+  };
+}
+
+function mpLeave(quiet = false) {
+  const was = MP.role === 'viewer';
+  if (was) mpClose();
+  const r = S.raids.find(x => x.guest);
+  if (r) S.raids = S.raids.filter(x => x !== r);
+  if (new URLSearchParams(location.search).has('raid')) history.replaceState(null, '', mpBase());
+  if (r && S.current === r.id) { S.current = null; go('menu'); }
+  if (was && !quiet) toast('Has salido de la raid.');
+}
+
+function mpViewerMsg(m, t0) {
+  if (m.t === 'welcome') { MP.me = m.name; }
+  else if (m.t === 'nohost') {
+    const had = !!mpRemote(), code = MP.code;
+    mpLeave(true);
+    toast(had ? 'El streamer ha cerrado la raid.' : `No hay ninguna raid abierta con el código <b>${esc(code || '')}</b>. Revisa el código.`, 'err');
+  }
+  else if (m.t === 'closed') { mpLeave(true); toast('El streamer ha cerrado la raid.', 'err'); }
+  else if (m.t === 'full') { mpLeave(true); toast('La raid está llena.', 'err'); }
+  else if (m.t === 'init') {
+    const old = mpRemote(); if (old) S.raids = S.raids.filter(x => x !== old);
+    const r = new Raid({ id: 'sala', captain: m.host, difficulty: m.diff, maxPlayers: m.max,
+      campaign: { node: null, act: m.act, mapSeed: m.seed, enemies: [], npc: [0, 0], title: m.title } });
+    mpMirror(r, true);
+    r.code = MP.code; r.onEnd = onRaidEnd;
+    r.applySnap(m, true);
+    S.raids.push(r);
+    if (t0 && t0.remove) t0.remove();
+    if (!old) toast(`📡 ¡Te has unido a la raid de <b>${esc(m.host)}</b>! Coloca tus personajes en la zona azul.`, 'win');
+    else toast(`📡 ${esc(m.host)} ha empezado otra raid: <b>${esc(m.title)}</b>.`, 'win');
+    openRaid('sala');
+  }
+  else if (m.t === 'snap') { const r = mpRemote(); if (r) { r.waiting = false; r.applySnap(m); } }
+  else if (m.t === 'wait') {
+    const r = mpRemote();
+    if (r) r.waiting = true;
+    else toast(`📡 Conectado con <b>${esc(m.host)}</b>. Espera a que empiece una raid…`);
+  }
+  else if (m.t === 'placed') mpPlaced(m);
+}
+
+/* ---------------- colocar unidades (streamer y viewers) ---------------- */
+/** Pide al servidor colocar una unidad: él decide (cupo, zona, fase). */
+function mpPlace(x, y) {
+  const r = mpRemote(); if (!r) return;
+  const c = P.chars[S.pick];
+  const epic = S.epic && !(r.campaign && !r.guest && !campCaptainPlaced(r));    // el Capitán del streamer no es épico
+  MP.placing = true;
+  setTimeout(() => { MP.placing = false; }, 3000);          // por si se pierde la respuesta
+  mpSend({ t: 'place', type: S.pick, level: c.level, spec: c.spec, epic, x, y });
+}
+
+function mpPlaced(m) {
+  MP.placing = false;
+  if (!m.ok) { toast(esc(m.err || 'No se pudo colocar la unidad.'), 'err'); return; }
+  if (m.epic && !m.again) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
+  const r = mpRemote();
+  if (r && !r.guest) {                                       // streamer: pasar al siguiente personaje sin colocar
+    const next = Object.keys(TYPES).find(t => t !== m.type && !r.roster.some(u => u.player && u.type === t));
+    if (next) S.pick = next;
+  }
+  if (S.screen === 'raid') renderRaidScreen();
+  $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
+}
+
+/* ---------------- interfaz ---------------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mp]'); if (!b) return;
+  const a = b.dataset.mp;
+  if (a === 'join-dialog') mpJoinDialog();
+  else if (a === 'join') mpJoinFromDialog();
+  else if (a === 'cancel') closeModal();
+  else if (a === 'open') mpHostOpen();
+  else if (a === 'close') { if (confirm('¿Cerrar la sala? Los viewers se desconectarán y este nivel se perderá.')) mpHostClose(); }
+  else if (a === 'copy-code') mpCopy(MP.code, 'Código');
+  else if (a === 'copy-link') mpCopy(mpLink(MP.code), 'Enlace');
+  else if (a === 'select') b.select();
+});
+
+/** Al arrancar: ¿venimos de un enlace ?raid=CÓDIGO o de conectarnos con Twitch a mitad de unirnos? */
+async function mpBoot() {
+  if (typeof twitchReady !== 'undefined') await twitchReady.catch(() => {});
+  const pending = sessionStorage.getItem(MP_PENDING);
+  sessionStorage.removeItem(MP_PENDING);
+  const fromLink = mpNorm(new URLSearchParams(location.search).get('raid'));
+  if (pending) mpJoin(pending);
+  else if (fromLink.length === 5) mpJoinDialog(fromLink);
+}

@@ -244,7 +244,7 @@ class Raid {
   startPrep() {
     this.round++;
     this.mapSeed = this.campaign ? this.campaign.mapSeed : randInt(1, 999999);   // seed de mapa nueva en cada raid
-    this.map = generateMap(this.mapSeed);
+    this.map = (this.campaign && this.campaign.map) || generateMap(this.mapSeed);   // el servidor recibe el mapa ya hecho
     this.fields = {}; this.fieldT = 0;
     this.units = []; this.roster = []; this.projectiles = []; this.floaters = []; this.particles = []; this.rings = []; this.fires = []; this.corpses = [];
     this.time = 0; this.shake = 0; this.result = null;
@@ -292,6 +292,28 @@ class Raid {
   }
 
   sfx(name) { if (Juice.isVisible(this)) Juice.sfx(name); }
+
+  /** "Foto" del estado para mandarla por la red (la saca el servidor; los clientes la dibujan con applySnap).
+   *  unidad: [id, tipo, aliada, x, y, pv, pvMax, estado, dir, muerta, dueño, nivel, flags, animT, daño+curación]
+   *  flags: 1 épica · 2 capitán · 4 jefe · 8 está en la lista de jugadores (roster).
+   *  `full`: para alguien que acaba de llegar (no marca como enviados los números flotantes). */
+  snapshot(full = false) {
+    const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+    const roster = new Set(this.roster);
+    const fresh = list => full ? list.filter(x => x.t < 0.3) : list.filter(x => !x._s);
+    const mark = list => { if (!full) list.forEach(x => { x._s = 1; }); return list; };
+    return {
+      t: 'snap', ph: this.phase, tm: r1(this.timer), pt: this.prepTotal, fa: this.firstAt, res: this.result, sh: r2(this.shake),
+      u: this.units.map(u => [u.id, u.type, u.team === 'ally' ? 1 : 0, r1(u.x), r1(u.y), r1(u.hp), r1(u.maxHp), u.state, u.dir,
+        u.dead ? 1 : 0, u.owner || '', u.lvl, (u.epic ? 1 : 0) | (u.captain ? 2 : 0) | (u.boss ? 4 : 0) | (roster.has(u) ? 8 : 0),
+        r2(u.animT), Math.round(u.dmg + u.healed)]),
+      p: this.projectiles.map(p => [p.kind, r1(p.x), r1(p.y), p.target.id, Math.round(p.speed), r2(p.prog || 0)]),
+      f: mark(fresh(this.floaters)).map(f => [Math.round(f.x), Math.round(f.y), f.text, f.color, Math.round(f.vx || 0), f.big ? 1 : 0, f.huge ? 1 : 0]),
+      rg: mark(fresh(this.rings.filter(x => !x.spawn))).map(x => [Math.round(x.x), Math.round(x.y), Math.round(x.r), x.color]),
+      fi: this.fires.map(f => [Math.round(f.x), Math.round(f.y), Math.round(f.r), r1(f.until - this.time), r2(f.seed || 0)]),
+      c: this.corpses.map(c => [Math.round(c.x), Math.round(c.y)]),
+    };
+  }
   addShake(v) { this.shake = Math.max(this.shake, v); }
 
   makeUnit(type, team, x, y, owner, lvl, opts = {}) {
@@ -409,9 +431,12 @@ class Raid {
     const mvp = Object.entries(byOwner).sort((a, b) => b[1] - a[1])[0];
     this.result = { win, mvp: mvp && mvp[1] > 0 ? mvp[0] : null };
     this.resultT = 0; this.sfx(win ? 'victory' : 'defeat');
-    if (win) for (let i = 0; i < 140; i++) this.confetti.push({ x: rand(0, W), y: rand(-300, -10), vx: rand(-40, 40), vy: rand(80, 200),
-      r: rand(0, 6), vr: rand(-8, 8), s: rand(5, 10), c: pick(['#ff5a6a', '#ffd23a', '#4cd964', '#5ab0ff', '#c77dff', '#ff8a3a']), w: rand(0, 6) });
+    if (win) this.celebrate();
     if (this.onEnd) this.onEnd(this, win);
+  }
+  celebrate() {
+    for (let i = 0; i < 140; i++) this.confetti.push({ x: rand(0, W), y: rand(-300, -10), vx: rand(-40, 40), vy: rand(80, 200),
+      r: rand(0, 6), vr: rand(-8, 8), s: rand(5, 10), c: pick(['#ff5a6a', '#ffd23a', '#4cd964', '#5ab0ff', '#c77dff', '#ff8a3a']), w: rand(0, 6) });
   }
 
   // ---------- Simulación ----------
@@ -498,12 +523,13 @@ class Raid {
     return this.nearest(u, foes);
   }
 
-  updateUnit(u, dt) {
+  /** Parte visual de una unidad (animación, caída, golpe, barra de vida). Devuelve true si está muerta. */
+  animUnit(u, dt) {
     u.animT += dt; u.flash = Math.max(0, u.flash - dt);
     if (u.spawnT != null && u.spawnT < 1) {
       const before = u.spawnT; u.spawnT += dt;
       if (before < 0.28 && u.spawnT >= 0.28) {          // aterriza
-        this.rings.push({ x: u.x, y: u.y, r: 14 * u.scale, t: 0, color: u.epic ? '#c58aff' : u.captain ? '#ffd86a' : '#d8ecff' });
+        this.rings.push({ x: u.x, y: u.y, r: 14 * u.scale, t: 0, color: u.epic ? '#c58aff' : u.captain ? '#ffd86a' : '#d8ecff', spawn: true });
         this.burst(u.x, u.y - 2 * SIZE, u.epic ? '#c58aff' : '#cfc2a0', 10);
         this.sfx(u.epic || u.captain ? 'placeEpic' : 'place');
         if (u.player || u.captain) this.addShake(0.12);
@@ -513,7 +539,12 @@ class Raid {
     if (u.hpShow == null) u.hpShow = u.hp;
     if (u.hpShow > u.hp) { u.hpLag = (u.hpLag || 0) + dt; if (u.hpLag > 0.35) u.hpShow = Math.max(u.hp, u.hpShow - u.maxHp * 1.2 * dt); }
     else { u.hpShow = u.hp; u.hpLag = 0; }
-    if (u.dead) { u.deadT += dt; return; }
+    if (u.dead) { u.deadT += dt; return true; }
+    return false;
+  }
+
+  updateUnit(u, dt) {
+    if (this.animUnit(u, dt)) return;
     u.cdT -= dt;
     if (u.state === 'attack') {
       const f = Math.floor(u.animT * ANIM.attack.fps);
@@ -921,6 +952,18 @@ class Raid {
     hudIcon('nav_personajes', 18); hudIcon('nodo_elite', W - 160);
     ctx.fillStyle = '#8fc4ff'; ctx.fillText(`Aliados: ${a}`, 104, 37);
     ctx.fillStyle = '#ff8a8a'; ctx.fillText(`Enemigos: ${e}`, W - 74, 37);
+    if (this.share) {                                  // raid abierta a viewers: código y web para unirse (lo ve el directo)
+      const s = this.share, w = 310, x = W - w - 14, y = H - 66;
+      ctx.fillStyle = '#0d0f14dd'; roundRect(ctx, x, y, w, 56, 10); ctx.fill();
+      ctx.strokeStyle = '#9146ff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.textAlign = 'left'; ctx.font = 'bold 13px Segoe UI, sans-serif'; ctx.fillStyle = '#c9b8ff';
+      ctx.fillText('¡ÚNETE A LA RAID!', x + 12, y + 23);
+      ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8'; ctx.fillText(s.site, x + 12, y + 43);
+      ctx.textAlign = 'right'; ctx.font = '900 28px Consolas, monospace'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#7a4f10'; ctx.strokeText(s.code, x + w - 12, y + 38);
+      ctx.fillStyle = '#ffd86a'; ctx.fillText(s.code, x + w - 12, y + 38);
+      ctx.textAlign = 'center';
+    }
     const boss = this.units.find(u => u.boss);
     if (boss && this.phase === 'battle') {
       const sh = this.bossHitT > 0 ? this.bossHitT * 14 : 0;

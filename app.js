@@ -198,17 +198,20 @@ const curRaid = () => S.raids.find(r => r.id === S.current);
 function renderRaidScreen() {
   const r = curRaid();
   if (!r) { go('lobby'); return; }
-  const camp = !!r.campaign;
+  const camp = !!r.campaign && !r.guest;
   document.querySelectorAll('.only-camp').forEach(el => el.classList.toggle('hidden', !camp));
   document.querySelectorAll('.only-online').forEach(el => el.classList.toggle('hidden', camp));
-  $('raidTabs').innerHTML = camp
+  $('raidTabs').innerHTML = r.guest
+    ? `<button class="tab active">📡 Raid de ${esc(r.captain)} · código ${esc(r.code)} <small class="tab-phase" data-id="sala"></small></button>`
+    : camp
     ? `<button class="tab active">🗺 Campaña · ${esc(r.campaign.title)} <small class="tab-phase" data-id="camp"></small></button>`
     : S.joined.map(id => {
     const x = S.raids.find(q => q.id === id);
     return `<button class="tab ${id === S.current ? 'active' : ''}" data-open="${id}">${esc(x.captain)} <small class="tab-phase" data-id="${id}"></small></button>`;
   }).join('') + (S.joined.length < P.slots ? `<button class="tab add" data-go="lobby">+ Unirse a otra raid</button>` : '');
   $('rsCaptain').textContent = camp ? r.campaign.title : `Raid de ${r.captain}`;
-  $('rsInfo').textContent = camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: 1 Capitán + ${CAMPAIGN_SQUAD - 1} normales`
+  $('rsInfo').textContent = r.guest ? `${r.campaign.title} · enemigos nv.${r.difficulty} · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`
+    : camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: 1 Capitán + ${CAMPAIGN_SQUAD - 1} normales`
     : `Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`;
   $('rsCells').checked = S.showCells;
   $('rsPick').innerHTML = Object.keys(TYPES).map(t => `
@@ -216,18 +219,21 @@ function renderRaidScreen() {
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
   $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions})`;
+  mpRenderShare();
   tickRaidSide();
 }
 // ¿Puede el jugador colocar otra unidad en esta raid?
 function canPlace(r) {
   if (!r || r.phase !== 'prep') return false;
-  if (r.campaign) return r.roster.filter(u => u.player).length < CAMPAIGN_SQUAD;
+  if (r.guest) return !r.waiting && !MP.placing && r.canPlaceMore(MP.me);
+  if (r.campaign) return !(r.remote && MP.placing) && r.roster.filter(u => u.player).length < CAMPAIGN_SQUAD;
   return r.canPlaceMore(P.name);
 }
 function tickRaidSide() {
   const r = curRaid(); if (!r) return;
   let msg;
-  if (r.campaign) {
+  const me = r.guest ? MP.me : P.name;
+  if (r.campaign && !r.guest) {
     const placed = r.roster.filter(u => u.player);
     if (r.phase === 'prep') msg = (!campCaptainPlaced(r)
       ? `Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.`
@@ -246,12 +252,13 @@ function tickRaidSide() {
   }
   const all = r.roster.filter(u => u.player);
   if (r.phase === 'prep') {
-    const n = all.length, free = r.unitQuota(P.name) - n;
+    const n = all.length, free = r.unitQuota(me) - n;
     msg = !n ? `Elige un personaje y haz clic en la <b>zona azul</b>. Puedes colocar <b>${VIEWER_FIRST} unidades</b> ahora y después <b>1 más cada ${VIEWER_EVERY / 60} min</b>.`
       : free > 0 ? `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. <b>Puedes colocar ${free} más</b>.`
-      : `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. Siguiente unidad en <b>${fmtTime(r.nextUnitIn(P.name))}</b>.`;
+      : `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. Siguiente unidad en <b>${fmtTime(r.nextUnitIn(me))}</b>.`;
     if (!n && r.viewerCount >= r.maxPlayers) msg = 'La raid está llena: ya hay ' + r.maxPlayers + ' viewers.';
-    msg += r.prepElapsed < LAUNCH_MIN
+    msg += r.guest ? `<br><span class="muted">${esc(r.captain)} empezará la batalla cuando quiera (como tarde en ${fmtTime(r.timer)}).</span>`
+      : r.prepElapsed < LAUNCH_MIN
       ? `<br><span class="muted">El streamer podrá lanzar la raid dentro de ${fmtTime(LAUNCH_MIN - r.prepElapsed)}; si no, empieza sola en ${fmtTime(r.timer)}.</span>`
       : `<br><span class="muted">El streamer puede lanzar la raid en cualquier momento (como tarde en ${fmtTime(r.timer)}).</span>`;
   }
@@ -261,12 +268,13 @@ function tickRaidSide() {
       : !alive.length ? '💀 Todas tus unidades han caído. Ánimo al resto.'
       : `⚔ Tus unidades vivas: ${alive.length}/${all.length} · ${fmt(all.reduce((a, u) => a + u.dmg, 0))} de daño`;
   }
-  else msg = (r.result.win ? '🏆 ¡Victoria!' : '💀 Derrota.') + ` Siguiente raid en ${fmtTime(r.timer)}.`;
+  else msg = (r.result.win ? '🏆 ¡Victoria!' : '💀 Derrota.') + (r.guest ? ` Espera a que ${esc(r.captain)} empiece la siguiente raid.` : ` Siguiente raid en ${fmtTime(r.timer)}.`);
+  if (r.waiting) msg = `⏳ ${esc(r.captain)} está eligiendo el siguiente nivel. No cierres esta página: entrarás solo.`;
   $('rsStatus').innerHTML = msg;
   $('rsPlayers').textContent = `${r.playerCount}/${r.maxPlayers + 1}`;
   $('rsAuto').disabled = !canPlace(r);
   document.querySelectorAll('.tab-phase').forEach(el => {
-    const x = S.raids.find(q => q.id === +el.dataset.id);
+    const x = r.guest ? r : S.raids.find(q => q.id === +el.dataset.id);
     el.textContent = `${PHASE[x.phase]} ${fmtTime(x.timer)}`; el.className = 'tab-phase ' + x.phase;
   });
 }
@@ -276,8 +284,12 @@ $('rsEpic').addEventListener('change', e => {
   S.epic = e.target.checked; renderRaidScreen();
   if (S.epic) { Juice.burstEl($('rsEpic'), { n: 18, colors: 'purple', shape: 'star', speed: 200, gravity: 200, size: 7 }); Juice.sfx('placeEpic'); }
 });
-$('rsLeave').onclick = () => leaveRaid(S.current);
-$('rsStart').onclick = () => { const r = curRaid(); if (r && r.campaign) { r.startBattle(); tickRaidSide(); } };
+$('rsLeave').onclick = () => { const r = curRaid(); if (r && r.guest) mpLeave(); else leaveRaid(S.current); };
+$('rsStart').onclick = () => {
+  const r = curRaid(); if (!r || !r.campaign || r.guest) return;
+  if (r.remote) mpSend({ t: 'start' });          // la batalla se juega en el servidor
+  else { r.startBattle(); tickRaidSide(); }
+};
 $('rsBack').onclick = () => {
   const r = curRaid(); if (!r || !r.campaign) return;
   if (r.phase !== 'result' && !confirm('¿Abandonar este nivel? No recibirás la recompensa.')) return;
@@ -291,6 +303,7 @@ function placeMine(x, y) {
   const r = curRaid(); if (!r) return;
   if (S.epic && P.potions < ECON.epicCost) { toast(`Necesitas ${ECON.epicCost} pociones para una unidad épica.`, 'err'); Juice.shake($('wPotions').parentNode); return; }
   const c = P.chars[S.pick];
+  if (r.remote) { mpPlace(x, y); return; }
   if (r.campaign) {
     // tu primera unidad es tu Capitán (la única con stats de capitán); las demás, normales o épicas con pociones
     const captain = !campCaptainPlaced(r), epic = S.epic && !captain;
@@ -325,11 +338,11 @@ canvas.addEventListener('click', e => {
 
 // Recompensas al terminar una raid
 function onRaidEnd(r, win) {
-  if (r.campaign) { onCampaignEnd(r, win); if (S.screen === 'raid') renderRaidScreen(); return; }
+  if (r.campaign && !r.guest) { onCampaignEnd(r, win); if (S.screen === 'raid') renderRaidScreen(); return; }
   if (!r.roster.some(u => u.player)) return;
   const rw = win ? ECON.reward.win : ECON.reward.lose;
   let keys = rw.keys, coins = rw.coins;
-  const mvp = r.result.mvp === P.name;
+  const mvp = r.result.mvp === (r.guest ? MP.me : P.name);
   if (mvp) keys += ECON.reward.mvp.keys;
   P.keys += keys; P.coins += coins; P.stats.raids++; if (win) P.stats.wins++;
   const t = toast(`<b>${win ? '🏆 Victoria' : '💀 Derrota'}</b> en la raid de ${esc(r.captain)}${mvp ? ' · 👑 ¡Fuiste el MVP!' : ''}<br>+${keys} 🔑 · +${coins} 🪙`, win ? 'win' : '');
@@ -576,10 +589,10 @@ $('mgLegend').innerHTML = Object.values(CELL_INFO).map(c => `<li><span class="sw
 let last = performance.now(), uiT = 0;
 function loop(now) {
   let dt = Math.min(2, (now - last) / 1000); last = now;
-  while (dt > 0) { const step = Math.min(dt, 1 / 30); S.raids.forEach(r => r.update(step)); dt -= step; }
+  while (dt > 0) { const step = Math.min(dt, 1 / 30); S.raids.forEach(r => r.remote ? r.remoteUpdate(step) : r.update(step)); dt -= step; }
   if (S.screen === 'raid') {
     const r = curRaid();
-    if (r) r.draw(ctx, S.mouse && canPlace(r) ? { ...S.mouse, type: S.pick, epic: S.epic && !(r.campaign && !campCaptainPlaced(r)) } : null, S.showCells);
+    if (r) r.draw(ctx, S.mouse && canPlace(r) ? { ...S.mouse, type: S.pick, epic: S.epic && !(r.campaign && !r.guest && !campCaptainPlaced(r)) } : null, S.showCells);
   }
   uiT += 1;
   if (uiT % 10 === 0) {
@@ -604,4 +617,5 @@ function loop(now) {
   renderWallet();
   go('menu');
   requestAnimationFrame(loop);
+  mpBoot();
 })();

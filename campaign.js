@@ -160,7 +160,7 @@ function availableNodes() {
   if (!st.at) return c.layers[0].map(n => n.id);
   return c.byId[st.at].next;
 }
-const campRaid = () => S.raids.find(r => r.campaign);
+const campRaid = () => S.raids.find(r => r.campaign && !r.guest);
 
 function renderCampaign() {
   const c = ensureCampaign(), st = P.campaign;
@@ -251,6 +251,7 @@ function startCampaignNode(id) {
   r.timer = CAMPAIGN.prepTime;
   r.onEnd = onRaidEnd;
   S.raids.push(r);
+  if (MP.role === 'host') mpToServer(r);        // la sala sigue abierta: el nivel se juega en el servidor y los viewers pasan a él
   openRaid(r.id);
 }
 
@@ -278,7 +279,8 @@ function onCampaignEnd(r, win) {
 }
 
 function leaveCampaignRaid() {
-  S.raids = S.raids.filter(r => !r.campaign);
+  if (MP.role === 'host' && S.raids.some(r => r.campaign && r.remote && !r.guest)) mpSend({ t: 'drop' });   // los viewers esperan el siguiente nivel
+  S.raids = S.raids.filter(r => !r.campaign || r.guest);
   S.current = null;
   go('campana');
   if (S.actDone) { Juice.banner(`¡Acto ${S.actDone} completado!`, `Empieza el acto ${S.actDone + 1}`, 'gold', ico('trofeo', 128)); Juice.confetti(140); Juice.sfx('levelUp'); S.actDone = null; }

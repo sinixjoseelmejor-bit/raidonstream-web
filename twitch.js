@@ -31,6 +31,7 @@ function twitchLogin() {
   }
   const state = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
   sessionStorage.setItem(TW_STATE_KEY, state);
+  if (typeof mpBeforeRedirect === 'function') mpBeforeRedirect();   // si estaba uniéndose a una raid, entra al volver
   Juice.sfx('whoosh');
   location.assign(twitchAuthUrl(state));
 }
@@ -151,7 +152,7 @@ document.addEventListener('click', e => {
   else if (a === 'menu') go('menu');
 });
 
-(async function twitchInit() {
+const twitchReady = (async function twitchInit() {
   renderTwitch();
   const back = await twitchCallback();
   if (!back) await twitchCheck();
