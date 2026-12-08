@@ -41,7 +41,7 @@ const ORIENTS = {
   N: { name: T('Sur → Norte'),  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
 };
 const OPPOSITE = { right: 'left', left: 'right', up: 'down', down: 'up' };
-const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480 };   // px/s (× SIZE)
+const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480, web: 400 };   // px/s (× SIZE)
 
 // Atributos base (vida y daño por nivel están en stats.js)
 const TYPES = {
@@ -725,6 +725,7 @@ class Raid {
     if (def.summon && this.updateSummon(u, def, dt)) return;
     if (def.raise && this.updateRaise(u, def)) return;
     if ((def.heal || def.boost) && !u.blade && this.updateCaster(u, def, dt)) return;
+    if (def.passive) { this.updatePassive(u, dt); return; }
     const foes = this.units.filter(o => !o.dead && o.team !== u.team);
     if (!foes.length) { setState(u, 'idle'); return; }
     if (!u.target || u.target.dead || u.target.team === u.team || Math.random() < 0.02) u.target = this.chooseTarget(u, foes);
@@ -794,6 +795,19 @@ class Raid {
     u.dir = faceDir(gx, gy);
     this.moveUnit(u, gx / gd * sp * dt, gy / gd * sp * dt);
     return true;
+  }
+  /** Tamborilero: no ataca nunca; va detrás de los suyos y se queda a un par de casillas. */
+  updatePassive(u, dt) {
+    const t = this.nearest(u, this.units.filter(o => !o.dead && o.team === u.team && o !== u && o.role !== 'support'));
+    if (!t || dist(u, t) <= 2 * TILE) { setState(u, 'idle'); return; }
+    setState(u, 'walk');
+    let sp = u.speed * (u.slowUntil > this.time ? 1 - u.slowPct : 1);
+    if (this.map.cellAt(u.x, u.y) === C_SLOW) sp *= SLOW_FACTOR;
+    let goal = t;
+    if (!lineClear(this.map, u, t)) { const f = this.fields[u.team], st = f && stepToward(this.map, f, u.x, u.y); if (st) goal = st; }
+    const gx = goal.x - u.x, gy = goal.y - u.y, gd = Math.hypot(gx, gy) || 1;
+    u.dir = faceDir(gx, gy);
+    this.moveUnit(u, gx / gd * sp * dt, gy / gd * sp * dt);
   }
   /** Berserker: los aliados cuerpo a cuerpo cercanos hacen más daño (pasivo). */
   updateMeleeAura(u, def, dt) {
@@ -1421,6 +1435,14 @@ function drawArrow(ctx, p) {
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(performance.now() / 70); ctx.scale(UI_K, UI_K);
     ctx.strokeStyle = '#eee6cc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke();
     ctx.fillStyle = '#eee6cc'; [-6, 6].forEach(x => { ctx.beginPath(); ctx.arc(x, -1.5, 2, 0, 7); ctx.arc(x, 1.5, 2, 0, 7); ctx.fill(); });
+    ctx.restore(); return;
+  }
+  if (p.kind === 'web') {                        // bola de telaraña (Araña tejedora, Matriarca): gira con sus hilos
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(performance.now() / 120); ctx.scale(UI_K, UI_K);
+    ctx.strokeStyle = 'rgba(240,240,248,0.8)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 7, -Math.sin(a) * 7); ctx.lineTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#f4f4fa'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill();
     ctx.restore(); return;
   }
   if (p.kind === 'fire') {                       // bola de fuego (Jinete sin cabeza)

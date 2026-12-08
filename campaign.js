@@ -24,9 +24,15 @@ const CAMPAIGN_ENEMIES = [
   { type: 'trol_lava',         weight: 1, from: 6 },
   { type: 'oso_escarcha',      weight: 1, from: 8 },
   { type: 'golem_hielo',       weight: 1, from: 10 },
+  { type: 'rata',              weight: 2, from: 2 },
+  { type: 'lancero_orco',      weight: 2, from: 11 },
+  { type: 'arana',             weight: 2, from: 13 },
+  { type: 'sacerdote_oseo',    weight: 1, from: 15 },
+  { type: 'trol_cavernas',     weight: 1, from: 18 },
 ];
 // Jefes del nivel 6 y del nivel 12 de cada acto (los actos siguientes repiten la lista)
-const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['licantropo', 'nigromante'], ['bestia', 'rey_osario']];
+const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['licantropo', 'nigromante'], ['bestia', 'rey_osario'],
+  ['coloso', 'matriarca'], ['carro_asedio', 'tamborilero']];
 const bossType = (act, idx) => CAMPAIGN_BOSSES[(act - 1) % CAMPAIGN_BOSSES.length][idx];
 const CABECILLA = 'barbaro';                          // jefe de los niveles normales (bárbaro reforzado)
 
