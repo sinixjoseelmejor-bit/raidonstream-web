@@ -40,8 +40,21 @@ const CAPTAINS = [
 ];
 
 // ---------- Perfil ----------
-const SAVE_KEY = 'raidonstream_profile_v2';
+const SAVE_KEY = 'raidonstream_profile_v3';
+const OLD_SAVE_KEY = 'raidonstream_profile_v2';
+// personajes disponibles desde el principio; el resto se desbloquea al conseguir su primera carta
+const STARTERS = ['caballero', 'guerrero', 'arquero', 'abanderado'];
 let P = loadProfile();
+const isUnlocked = t => STARTERS.includes(t) || !!(P.chars[t] && P.chars[t].unlocked);
+/** Da `n` cartas de `t`; si estaba bloqueado, lo desbloquea y lo celebra. */
+function giveCards(t, n) {
+  const was = isUnlocked(t);
+  P.chars[t].cards += n; P.chars[t].unlocked = true;
+  if (!was) setTimeout(() => {
+    Juice.banner('¡Nuevo personaje!', `${TYPES[t].name} desbloqueado`, 'gold', portrait(t, 128));
+    Juice.sfx('levelUp'); Juice.confetti(80);
+  }, 700);
+}
 function newProfile() {
   return { name: 'Jugador', ...ECON.start, slots: ECON.slotsBase,
     chars: Object.fromEntries(Object.keys(TYPES).map(t => [t, { level: 1, cards: 0, spec: null }])),
@@ -52,7 +65,13 @@ function loadProfile() {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; return p; }
   } catch { /* perfil dañado: empezar de cero */ }
-  return newProfile();
+  // perfil nuevo (v3 reinicia progreso y desbloqueos); del anterior solo se conservan el nombre y la cuenta de Twitch
+  const p = newProfile();
+  try {
+    const old = JSON.parse(localStorage.getItem(OLD_SAVE_KEY));
+    if (old) { p.name = old.name || p.name; p.twitch = old.twitch || null; localStorage.removeItem(OLD_SAVE_KEY); }
+  } catch { }
+  return p;
 }
 function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); renderWallet(); }
 
@@ -214,7 +233,10 @@ function renderRaidScreen() {
     : camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: 1 Capitán + ${CAMPAIGN_SQUAD - 1} normales`
     : `Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`;
   $('rsCells').checked = S.showCells;
-  $('rsPick').innerHTML = Object.keys(TYPES).map(t => `
+  if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
+  $('rsPick').innerHTML = Object.keys(TYPES).map(t => !isUnlocked(t)
+    ? `<div class="pickcard locked" title="Consigue una carta de ${TYPES[t].name} para desbloquearlo">${portrait(t, 56)}
+      <b>${TYPES[t].name}</b><span>🔒 bloqueado</span></div>` : `
     <div class="pickcard ${S.pick === t ? 'sel' : ''} ${camp && r.roster.some(u => u.player && u.type === t) ? 'used' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
@@ -301,6 +323,7 @@ $('rsAuto').onclick = () => placeMine(null, null);
 const campCaptainPlaced = r => r.roster.some(u => u.player && u.captain);
 function placeMine(x, y) {
   const r = curRaid(); if (!r) return;
+  if (!isUnlocked(S.pick)) { toast(`${TYPES[S.pick].name} está bloqueado.`, 'err'); return; }
   if (S.epic && P.potions < ECON.epicCost) { toast(`Necesitas ${ECON.epicCost} pociones para una unidad épica.`, 'err'); Juice.shake($('wPotions').parentNode); return; }
   const c = P.chars[S.pick];
   if (r.remote) { mpPlace(x, y); return; }
@@ -312,7 +335,7 @@ function placeMine(x, y) {
     if (epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
     Juice.bump($('rsStatus')); $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
     // pasar automáticamente al siguiente personaje sin colocar
-    const next = Object.keys(TYPES).find(t => !r.roster.some(u => u.player && u.type === t));
+    const next = Object.keys(TYPES).find(t => isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));
     if (next) S.pick = next;
     renderRaidScreen(); return;
   }
@@ -356,6 +379,13 @@ function charStats(t, lvl) { const s = UNIT_STATS[t]; return { hp: s.viewerHp[lv
 function renderChars() {
   $('charList').innerHTML = Object.keys(TYPES).map(t => {
     const c = P.chars[t], b = TYPES[t], st = charStats(t, c.level);
+    if (!isUnlocked(t)) return `<div class="charcard locked">
+      <div class="lock-badge">${ico('candado', 32)}</div>
+      ${portrait(t, 112)}
+      <h3>${b.name}</h3><div class="small" style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name}</div>
+      <div class="muted">${b.desc} · ${b.ability}</div>
+      <div class="status-box small">🔒 Bloqueado. Consigue una carta de <b>${b.name}</b> en un cofre o como recompensa de la campaña para desbloquearlo.</div>
+    </div>`;
     const max = c.level >= MAX_LEVEL;
     const need = ECON.upgradeCards(c.level), cost = ECON.upgradeCoins(c.level);
     const nx = max ? null : charStats(t, c.level + 1);
@@ -428,7 +458,7 @@ function rollChest(key) {
   types.forEach((t, i) => {
     const n = i === types.length - 1 ? total : randInt(1, Math.max(1, total - (types.length - i - 1)));
     total -= n;
-    items.push({ type: t, text: `+${n} cartas de ${TYPES[t].name}`, apply: () => P.chars[t].cards += n });
+    items.push({ type: t, text: `+${n} cartas de ${TYPES[t].name}`, apply: () => giveCards(t, n) });
   });
   const pots = randInt(...c.potions);
   if (pots > 0) items.push({ icon: '🧪', img: 'pocion', text: `+${pots} pociones`, apply: () => P.potions += pots });

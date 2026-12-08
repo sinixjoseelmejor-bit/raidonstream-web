@@ -568,3 +568,12 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .join-actions { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
 .join-actions .btn.primary { margin-top: 0; }
 @keyframes mpPulse { 50% { opacity: .45; } }
+
+/* ---------- Personajes bloqueados (se desbloquean con su primera carta) ---------- */
+.pickcard.locked { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
+.pickcard.locked span { color: #c9b48a; }
+.charcard.locked > canvas { filter: grayscale(1) brightness(.45); }
+.charcard.locked h3, .charcard.locked > .muted { opacity: .6; }
+.charcard.locked .status-box { margin-top: 10px; text-align: left; }
+.lock-badge { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.lock-badge img { image-rendering: pixelated; }

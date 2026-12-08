@@ -337,7 +337,7 @@ function mpPlaced(m) {
   if (m.epic && !m.again) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
   const r = mpRemote();
   if (r && !r.guest) {                                       // streamer: pasar al siguiente personaje sin colocar
-    const next = Object.keys(TYPES).find(t => t !== m.type && !r.roster.some(u => u.player && u.type === t));
+    const next = Object.keys(TYPES).find(t => t !== m.type && isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));
     if (next) S.pick = next;
   }
   if (S.screen === 'raid') renderRaidScreen();

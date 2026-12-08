@@ -264,7 +264,7 @@ function onCampaignEnd(r, win) {
   if (rw.coins) { P.coins += rw.coins; items.push(`+${rw.coins} 🪙`); }
   if (rw.keys) { P.keys += rw.keys; items.push(`+${rw.keys} 🔑`); }
   if (rw.potions) { P.potions += rw.potions; items.push(`+${rw.potions} 🧪`); }
-  if (rw.cards) { P.chars[rw.cards.type].cards += rw.cards.n; items.push(`+${rw.cards.n} cartas de ${TYPES[rw.cards.type].name}`); }
+  if (rw.cards) { giveCards(rw.cards.type, rw.cards.n); items.push(`+${rw.cards.n} cartas de ${TYPES[rw.cards.type].name}`); }
   const t = toast(`<b>🏆 ¡Nivel ${n.layer} superado!</b><br>${items.join(' · ')}`, 'win');
   flyRewards(t, { coins: rw.coins || 0, keys: rw.keys || 0, potions: rw.potions || 0 });
   persist();
