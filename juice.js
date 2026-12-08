@@ -178,7 +178,7 @@ const Juice = (() => {
   }
 
   // ---------------- Iconos que vuelan ----------------
-  const WALLET_SFX = { wCoins: 'coin', wKeys: 'key', wPotions: 'potion' };
+  const WALLET_SFX = { wCoins: 'coin', wKeys: 'key', wPotions: 'potion', wTokens: 'coin' };
   /** Lanza `n` iconos desde `from` (elemento o {x,y}) hasta el elemento `to`, en arco. */
   function flyTo(from, to, icon, n = 6, { onArrive, delay = 0 } = {}) {
     const target = typeof to === 'string' ? document.getElementById(to) : to;

@@ -71,19 +71,18 @@ function nodeEnemies(node, act, rng) {
 }
 
 // ---------- Recompensas ----------
+// Cada nivel da un cofre (cofres.js). Los de lealtad mejoran con el acto: ver loyaltyFor.
+const CAMP_CHESTS = {
+  normalLoyal: 0.3,                                              // probabilidad de que un nivel normal dé uno de lealtad
+  normal: ['leal_tesoro', 'leal_fichas', 'leal_erudito'],
+  elite: ['leal_tesoro', 'leal_fichas', 'leal_erudito', 'leal_heroe'],
+};
 function rollReward(type, layer, act, rng) {
-  const t = layer + (act - 1) * CAMPAIGN.layers;
-  const mult = type === 'elite' ? 2 : type === 'boss' ? 3 : 1;
-  if (type === 'boss') return { chest: t >= 10 ? 'oro' : 'plata', coins: (40 + t * 10) * mult, keys: 2 + Math.floor(t / 4) };
-  const kinds = ['coins', 'coins', 'keys', 'keys', 'potions', 'cards', 'chest'];
-  const k = kinds[Math.floor(rng() * kinds.length)];
-  switch (k) {
-    case 'coins':   return { coins: (30 + t * 10) * mult };
-    case 'keys':    return { keys: (1 + Math.floor(t / 4)) * mult };
-    case 'potions': return { potions: (5 + t) * mult };
-    case 'cards':   return { cards: { type: randomType(rng), n: (4 + t * 2) * mult } };
-    default:        return { chest: type === 'elite' || t >= 10 ? 'plata' : 'madera' };
-  }
+  const pick = list => list[Math.floor(rng() * list.length)];
+  if (type === 'boss') return { chest: layer === CAMPAIGN.layers ? 'leal_superjefe' : 'leal_jefe' };
+  if (type === 'elite') return { chest: pick(CAMP_CHESTS.elite) };
+  if (rng() < CAMP_CHESTS.normalLoyal) return { chest: pick(CAMP_CHESTS.normal) };
+  return { chest: layer <= 4 ? 'bronce' : layer <= 8 ? 'plata' : 'oro' };
 }
 function rewardText(r) {
   const p = [];
@@ -91,7 +90,7 @@ function rewardText(r) {
   if (r.keys) p.push(`${r.keys} 🔑`);
   if (r.potions) p.push(`${r.potions} 🧪`);
   if (r.cards) p.push(`${r.cards.n} 🃏 ${TYPES[r.cards.type].name}`);
-  if (r.chest) p.push(`🧰 ${ECON.chests[r.chest].name}`);
+  if (r.chest) p.push(`${ico('cofre_' + r.chest, 24)} ${chestTitle(r.chest, loyaltyFor(P.campaign ? P.campaign.act : 1))}`);
   return p.join(' · ');
 }
 function rewardIcon(r) {                // nombre del icono (assets/ui)
@@ -193,7 +192,8 @@ function renderCampaign() {
       <text class="cnum" y="${-r - 6}">${n.layer}</text></g></g>`;
   });
   $('campMap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lines}${nodes}</svg>`;
-  $('campTitle').textContent = `Campaña · Acto ${st.act}`;
+  const lo = LOYALTY[loyaltyFor(st.act)];
+  $('campTitle').innerHTML = `Campaña · Acto ${st.act} <span class="loyal-chip" style="--lc:${lo.color}" title="Lealtad: mejora en el acto 2 y 3; perder la devuelve a bronce">Lealtad ${lo.name}</span>`;
   if (S.justDone) {                    // celebrar el nivel recién superado
     const g = $('campMap').querySelector(`[data-node="${S.justDone}"]`);
     S.justDone = null;
@@ -301,6 +301,7 @@ function onCampaignEnd(r, win) {
   if (!win) {                // perder una raid reinicia la campaña desde el principio
     P.stats.raids++;
     P.campaign = null; S.campSel = null; persist();
+    S.pendingChest = { key: 'consuelo' };            // algo de consuelo: se abre al volver al mapa
     toast(`💀 Derrota en el nivel ${n.layer}. La campaña empieza de nuevo desde el acto 1.`, 'err');
     return;
   }
@@ -315,7 +316,7 @@ function onCampaignEnd(r, win) {
   flyRewards(t, { coins: rw.coins || 0, keys: rw.keys || 0, potions: rw.potions || 0 });
   persist();
   S.justDone = n.id;
-  if (rw.chest) S.pendingChest = rw.chest;          // se abre al volver al mapa
+  if (rw.chest) S.pendingChest = { key: rw.chest, tier: loyaltyFor(st.act) };   // se abre al volver al mapa
   if (n.layer === CAMPAIGN.layers) {
     toast(`<b>🎉 ¡Acto ${st.act} completado!</b> Empieza el acto ${st.act + 1}, más difícil.`, 'win');
     S.actDone = st.act;
@@ -331,5 +332,5 @@ function leaveCampaignRaid() {
   S.current = null;
   go('campana');
   if (S.actDone) { Juice.banner(`¡Acto ${S.actDone} completado!`, `Empieza el acto ${S.actDone + 1}`, 'gold', ico('trofeo', 128)); Juice.confetti(140); Juice.sfx('levelUp'); S.actDone = null; }
-  if (S.pendingChest) { const k = S.pendingChest; S.pendingChest = null; openChest(k, true); }
+  if (S.pendingChest) { const k = S.pendingChest; S.pendingChest = null; openChest(k.key, true, k.tier); }
 }

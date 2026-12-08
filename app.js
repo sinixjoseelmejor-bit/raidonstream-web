@@ -5,7 +5,7 @@
 
 // ---------- Economía (valores iniciales, sin equilibrar) ----------
 const ECON = {
-  start: { coins: 150, keys: 3, potions: 0 },
+  start: { coins: 150, keys: 3, potions: 0, tokens: 0 },
   slotsBase: 3,                       // raids a la vez
   slotCost: [500, 1500],              // desbloquear el 4.º y el 5.º espacio
   epicCost: 10,                       // pociones para desplegar una unidad épica
@@ -15,16 +15,12 @@ const ECON = {
     mvp:  { keys: 1 },
   },
   shop: [
-    { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 50 },
-    { id: 'key5',  name: '5 llaves',    icon: 'llaves_manojo', give: { keys: 5 },     cost: 220 },
+    { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 100 },
+    { id: 'key5',  name: '5 llaves',    icon: 'llaves_manojo', give: { keys: 5 },     cost: 450 },
     { id: 'pot10', name: '10 pociones', icon: 'pocion', give: { potions: 10 }, cost: 80 },
     { id: 'pot50', name: '50 pociones', icon: 'pociones_caja', give: { potions: 50 }, cost: 350 },
   ],
-  chests: {
-    madera: { name: 'Cofre de madera', keys: 1, color: '#9a6a3a', coins: [20, 40],   cards: [4, 8],   cardTypes: 1, potions: [0, 2] },
-    plata:  { name: 'Cofre de plata',  keys: 3, color: '#a9b4c2', coins: [60, 120],  cards: [12, 20], cardTypes: 2, potions: [2, 6] },
-    oro:    { name: 'Cofre de oro',    keys: 6, color: '#e2b23c', coins: [150, 300], cards: [30, 50], cardTypes: 3, potions: [6, 15] },
-  },
+  // los cofres están en cofres.js
   // Mejora estilo Clash Royale: cartas + monedas para pasar del nivel L al L+1
   upgradeCards: L => Math.round(2 * Math.pow(L, 1.6)),
   upgradeCoins: L => Math.round(10 * L * L),
@@ -66,7 +62,7 @@ function newProfile() {
 function loadProfile() {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; return p; }
+    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; p.tokens ||= 0; return p; }
   } catch { /* perfil dañado: empezar de cero */ }
   // perfil nuevo (v3 reinicia progreso y desbloqueos); del anterior solo se conservan el nombre y la cuenta de Twitch
   const p = newProfile();
@@ -122,7 +118,7 @@ function go(screen, quiet = false) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 function renderWallet() {
-  if (!S.holdWallet) { Juice.countTo($('wCoins'), P.coins); Juice.countTo($('wKeys'), P.keys); Juice.countTo($('wPotions'), P.potions); }
+  if (!S.holdWallet) { Juice.countTo($('wCoins'), P.coins); Juice.countTo($('wKeys'), P.keys); Juice.countTo($('wPotions'), P.potions); Juice.countTo($('wTokens'), P.tokens); }
   $('wSlots').textContent = `${S.joined.length}/${P.slots}`;
 }
 
@@ -452,41 +448,49 @@ $('charList').addEventListener('click', e => {
 
 // ---------- Cofres ----------
 function chestArt(key, size = 128) {
-  const c = ECON.chests[key];
+  const c = CHESTS[key];
   return `<div class="chest" style="--c:${c.color};--s:${size}px"><img class="closed" src="${UI_DIR}cofre_${key}.png" alt="" draggable="false">` +
     `<img class="opened" src="${UI_DIR}cofre_${key}_abierto.png" alt="" draggable="false"></div>`;
 }
 function renderChests() {
-  $('chestList').innerHTML = Object.entries(ECON.chests).map(([k, c]) => `
-    <div class="chestcard ${P.keys >= c.keys ? 'can' : ''}" style="--c:${c.color}">${chestArt(k)}<h3>${c.name}</h3>
-      <div class="muted small">${c.coins[0]}–${c.coins[1]} 🪙 · ${c.cards[0]}–${c.cards[1]} cartas (${c.cardTypes} personaje${c.cardTypes > 1 ? 's' : ''}) · ${c.potions[0]}–${c.potions[1]} 🧪</div>
-      <button class="btn primary" data-chest="${k}" ${P.keys >= c.keys ? '' : 'disabled'}>Abrir · ${c.keys} 🔑</button>
-    </div>`).join('');
+  const buy = Object.entries(CHESTS).filter(([, c]) => c.keys);
+  const card = ([k, c]) => {
+    const tiers = c.tiers ? Object.keys(c.tiers) : [null];
+    const lim = c.loyal ? `<div class="muted small">Este mes: ${loyalCount(k)}/${c.limit} (después da lo de un cofre de oro)</div>` : '';
+    return `<div class="chestcard ${c.keys && P.keys >= c.keys ? 'can' : ''}" style="--c:${c.color}">${chestArt(k)}<h3>${c.name}</h3>
+      ${tiers.map(t => `<div class="small chest-tier">${t ? `<b style="color:${LOYALTY[t].color}">${LOYALTY[t].name}:</b> ` : ''}${chestSummary(k, t)}</div>`).join('')}
+      <div class="muted small">${c.where}</div>${lim}
+      ${c.keys ? `<button class="btn primary" data-chest="${k}" ${P.keys >= c.keys ? '' : 'disabled'}>Abrir · ${c.keys} 🔑</button>` : ''}
+    </div>`;
+  };
+  $('chestList').innerHTML = buy.map(card).join('') +
+    `<h3 class="chest-sep">Cofres de la campaña</h3>` + Object.entries(CHESTS).filter(([, c]) => !c.keys).map(card).join('');
 }
 $('chestList').addEventListener('click', e => { const b = e.target.closest('[data-chest]'); if (b) openChest(b.dataset.chest); });
 
-function rollChest(key) {
-  const c = ECON.chests[key];
-  const items = [];
-  const coins = randInt(...c.coins); items.push({ icon: '🪙', img: 'moneda', text: `+${coins} monedas`, apply: () => P.coins += coins });
-  const types = [];                                   // personajes distintos; los más raros salen menos
-  while (types.length < c.cardTypes) types.push(randomType(Math.random, types));
-  let total = randInt(...c.cards);
-  types.forEach((t, i) => {
-    const n = i === types.length - 1 ? total : randInt(1, Math.max(1, total - (types.length - i - 1)));
-    total -= n;
-    items.push({ type: t, text: `+${n} cartas de ${TYPES[t].name}`, apply: () => giveCards(t, n) });
-  });
-  const pots = randInt(...c.potions);
-  if (pots > 0) items.push({ icon: '🧪', img: 'pocion', text: `+${pots} pociones`, apply: () => P.potions += pots });
-  return items;
+const LOOT_UI = {
+  coins:   { icon: '🪙', img: 'moneda', word: 'monedas' },
+  keys:    { icon: '🔑', img: 'llave',  word: 'llaves' },
+  potions: { icon: '🧪', img: 'pocion', word: 'pociones' },
+  tokens:  { icon: '🎟', img: 'ficha',  word: 'fichas' },
+};
+function rollChest(key, tier) {
+  return rollChestLoot(key, tier).map(it => it.kind === 'cards'
+    ? { type: it.type, text: `+${it.n} cartas de ${TYPES[it.type].name}`, apply: () => giveCards(it.type, it.n) }
+    : { ...LOOT_UI[it.kind], kind: it.kind, n: it.n, text: `+${it.n} ${LOOT_UI[it.kind].word}`, apply: () => { P[it.kind] += it.n; } });
 }
-function openChest(key, free = false) {
-  const c = ECON.chests[key];
+/** Abre un cofre. `free`: premio (no cuesta llaves). `tier`: nivel de lealtad de los cofres de lealtad. */
+function openChest(key, free = false, tier = null) {
+  let c = CHESTS[key];
   if (!free && P.keys < c.keys) { toast('No tienes suficientes llaves.', 'err'); return; }
   if (!free) P.keys -= c.keys;
+  if (c.loyal) {                        // límite del mes: después cuenta como un cofre de oro
+    if (loyalCount(key) >= c.limit) { toast(`Ya has abierto ${c.limit} ${c.name.toLowerCase()} este mes: este da lo de un cofre de oro.`); key = 'oro'; tier = null; c = CHESTS.oro; }
+    else P.loyal.n[key] = loyalCount(key) + 1;
+  }
   P.stats.chests++;
-  const items = rollChest(key);
+  const title = chestTitle(key, tier);
+  const items = rollChest(key, tier);
   renderWallet();                       // las llaves gastadas bajan ya
   S.holdWallet = true;                  // lo ganado se suma al cerrar, cuando los iconos llegan a la cartera
   items.forEach(i => i.apply()); persist();
@@ -495,12 +499,12 @@ function openChest(key, free = false) {
   const rarityOf = it => it.type ? RARITY[TYPES[it.type].rarity] : null;
   const show = () => {
     if (step === -1) {
-      box.innerHTML = `<h2>${c.name}</h2><div class="chest-stage"><div class="rays" style="--rc:${c.color}"></div><div class="chest-glow"></div>${chestArt(key, 192)}</div>
+      box.innerHTML = `<h2>${title}</h2><div class="chest-stage"><div class="rays" style="--rc:${c.color}"></div><div class="chest-glow"></div>${chestArt(key, 192)}</div>
         <p class="muted tap-hint">Toca para abrir</p>`;
       setTimeout(() => { Juice.sfx('chestHit'); const st = box.querySelector('.chest-stage'); if (st && !busy) st.classList.add('idle'); }, 420);
     } else if (step < items.length) {
-      const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : '#f3c45a';
-      box.innerHTML = `<h2>${c.name}</h2><div class="reward pop"><div class="rays" style="--rc:${rc}"></div>
+      const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : it.icon === '🎟' ? '#5fe0d8' : '#f3c45a';
+      box.innerHTML = `<h2>${title}</h2><div class="reward pop"><div class="rays" style="--rc:${rc}"></div>
         ${it.type ? portrait(it.type, 128) : `<div class="big-icon">${ico(it.img, 128)}</div>`}
         ${rar ? `<div class="reward-rarity" style="color:${rar.color}">${rar.name}</div>` : ''}
         <div class="reward-text">${it.text}</div></div><p class="muted tap-hint">${items.length - step - 1} restantes · toca para continuar</p>`;
@@ -521,7 +525,8 @@ function openChest(key, free = false) {
       $('modalClose').onclick = ev => {
         ev.stopPropagation();
         const from = $('modalClose');
-        flyRewards(from, { coins: items.filter(i => i.icon === '🪙').length ? 1 : 0, potions: items.some(i => i.icon === '🧪') ? 1 : 0 }, true);
+        const got = k => items.filter(i => i.kind === k).reduce((a, i) => a + i.n, 0);
+        flyRewards(from, { coins: got('coins') ? 1 : 0, keys: got('keys'), potions: got('potions') ? 1 : 0, tokens: got('tokens') }, true);
         closeModal();
       };
     }
@@ -552,11 +557,12 @@ function closeModal() {
   setTimeout(() => { S.holdWallet = false; renderWallet(); }, 450);
 }
 /** Iconos de recompensa que vuelan desde `from` a la cartera. `held`: la cartera ya estaba retenida. */
-function flyRewards(from, { coins = 0, keys = 0, potions = 0 }, held = false) {
+function flyRewards(from, { coins = 0, keys = 0, potions = 0, tokens = 0 }, held = false) {
   if (!held) S.holdWallet = true;
   if (coins) Juice.flyTo(from, 'wCoins', 'moneda', Math.ceil(Math.min(10, 3 + coins / 15)));
   if (keys) Juice.flyTo(from, 'wKeys', 'llave', Math.min(8, keys * 2), { delay: 120 });
   if (potions) Juice.flyTo(from, 'wPotions', 'pocion', Math.min(8, 2 + potions / 2), { delay: 240 });
+  if (tokens) Juice.flyTo(from, 'wTokens', 'ficha', Math.min(8, 2 + tokens / 3), { delay: 360 });
   if (!held) setTimeout(() => { S.holdWallet = false; renderWallet(); }, 550);
 }
 
@@ -570,10 +576,29 @@ function renderShop() {
     : `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>Espacios de raid</h3><div class="muted small">¡Tienes el máximo (${P.slots})!</div></div>`;
   $('shopList').innerHTML = slotItem + ECON.shop.map(it => `
     <div class="shopcard"><div class="big-icon">${ico(it.icon, 96)}</div><h3>${it.name}</h3>
-      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('');
+      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('') + tokenShopCard();
+  animatePortraits();
 }
+// Cartas a elegir: se pagan con las fichas de los cofres
+function tokenShopCard() {
+  S.tokenPick = TYPES[S.tokenPick] ? S.tokenPick : Object.keys(TYPES)[0];
+  const t = S.tokenPick, cost = TOKEN_SHOP.cost[TYPES[t].rarity];
+  return `<div class="shopcard"><div class="big-icon">${portrait(t, 96)}</div><h3>${TOKEN_SHOP.cards} cartas a elegir</h3>
+    <select id="tokenPick">${Object.keys(TYPES).map(k => `<option value="${k}" ${k === t ? 'selected' : ''}>${TYPES[k].name} · ${RARITY[TYPES[k].rarity].name}</option>`).join('')}</select>
+    <button class="btn primary" data-tokens ${P.tokens >= cost ? '' : 'disabled'}>${cost} ${ico('ficha', 20)}</button></div>`;
+}
+$('shopList').addEventListener('change', e => { if (e.target.id === 'tokenPick') { S.tokenPick = e.target.value; renderShop(); } });
 $('shopList').addEventListener('click', e => {
-  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]');
+  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]'), tk = e.target.closest('[data-tokens]');
+  if (tk) {
+    const t = S.tokenPick, cost = TOKEN_SHOP.cost[TYPES[t].rarity];
+    if (P.tokens < cost) return;
+    P.tokens -= cost; giveCards(t, TOKEN_SHOP.cards); persist();
+    Juice.burstEl(tk, { n: 24, speed: 300 }); Juice.sfx('card'); Juice.bump(tk.closest('.shopcard'));
+    toast(`+${TOKEN_SHOP.cards} cartas de ${TYPES[t].name}`, 'win');
+    renderWallet(); renderShop();
+    return;
+  }
   if (b) {
     const it = ECON.shop.find(x => x.id === b.dataset.buy);
     if (P.coins < it.cost) return;

@@ -4,24 +4,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RaidOnStream</title>
-<link rel="stylesheet" href="style.css?v=20261208181534">
+<link rel="stylesheet" href="style.css?v=20261208184652">
 </head>
 <body>
 <header class="topbar">
   <button class="logo" data-go="menu">RaidOnStream</button>
   <nav>
-    <button data-go="campana"><img class="ico px" src="assets/ui/nav_campana.png" width="32" height="32" alt=""> Campaña</button>
-    <button data-go="lobby"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""> Raids online</button>
-    <button data-go="personajes"><img class="ico px" src="assets/ui/nav_personajes.png" width="32" height="32" alt=""> Personajes</button>
-    <button data-go="cofres"><img class="ico px" src="assets/ui/cofre_madera.png" width="32" height="32" alt=""> Cofres</button>
-    <button data-go="tienda"><img class="ico px" src="assets/ui/nav_tienda.png" width="32" height="32" alt=""> Tienda</button>
-    <button data-go="mapas"><img class="ico px" src="assets/ui/nav_mapas.png" width="32" height="32" alt=""> Mapas</button>
+    <button data-go="campana" title="Campaña"><img class="ico px" src="assets/ui/nav_campana.png" width="32" height="32" alt=""> Campaña</button>
+    <button data-go="lobby" title="Raids online"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""> Raids online</button>
+    <button data-go="personajes" title="Personajes"><img class="ico px" src="assets/ui/nav_personajes.png" width="32" height="32" alt=""> Personajes</button>
+    <button data-go="cofres" title="Cofres"><img class="ico px" src="assets/ui/cofre_madera.png" width="32" height="32" alt=""> Cofres</button>
+    <button data-go="tienda" title="Tienda"><img class="ico px" src="assets/ui/nav_tienda.png" width="32" height="32" alt=""> Tienda</button>
+    <button data-go="mapas" title="Mapas"><img class="ico px" src="assets/ui/nav_mapas.png" width="32" height="32" alt=""> Mapas</button>
   </nav>
   <div id="twitchChip" class="tw-chip-wrap"></div>
   <div class="wallet">
     <span title="Monedas"><img class="ico px" src="assets/ui/moneda.png" width="32" height="32" alt=""><b id="wCoins">0</b></span>
     <span title="Llaves"><img class="ico px" src="assets/ui/llave.png" width="32" height="32" alt=""><b id="wKeys">0</b></span>
     <span title="Pociones"><img class="ico px" src="assets/ui/pocion.png" width="32" height="32" alt=""><b id="wPotions">0</b></span>
+    <span title="Fichas (cartas a elegir en la tienda)"><img class="ico px" src="assets/ui/ficha.png" width="32" height="32" alt=""><b id="wTokens">0</b></span>
     <span title="Raids activas"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""><b id="wSlots">0/3</b></span>
     <button class="mute-btn" id="muteBtn" title="Sonido"><img class="ico px" src="assets/ui/sonido_on.png" width="32" height="32" alt=""></button>
   </div>
@@ -93,7 +94,7 @@
 <section class="screen hidden" id="scr-cofres">
   <div class="page">
     <h2>Cofres</h2>
-    <p class="muted">Ábrelos con las llaves que ganas al final de cada raid o que compras en la tienda.</p>
+    <p class="muted">Cada nivel de la campaña da un cofre. Cuanto más lejos llegas sin perder, mejor es tu lealtad (bronce → plata → oro) y mejores son los cofres de lealtad. El de mazmorra se compra con llaves.</p>
     <div class="grid" id="chestList"></div>
   </div>
 </section>
@@ -148,15 +149,16 @@
 <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toasts"></div>
 
-<script src="juice.js?v=20261208181534"></script>
-<script src="icons.js?v=20261208181534"></script>
-<script src="stats.js?v=20261208181534"></script>
-<script src="enemies.js?v=20261208181534"></script>
-<script src="engine.js?v=20261208181534"></script>
-<script src="map.js?v=20261208181534"></script>
-<script src="app.js?v=20261208181534"></script>
-<script src="campaign.js?v=20261208181534"></script>
-<script src="twitch.js?v=20261208181534"></script>
-<script src="multi.js?v=20261208181534"></script>
+<script src="juice.js?v=20261208184652"></script>
+<script src="icons.js?v=20261208184652"></script>
+<script src="stats.js?v=20261208184652"></script>
+<script src="enemies.js?v=20261208184652"></script>
+<script src="engine.js?v=20261208184652"></script>
+<script src="map.js?v=20261208184652"></script>
+<script src="cofres.js?v=20261208184652"></script>
+<script src="app.js?v=20261208184652"></script>
+<script src="campaign.js?v=20261208184652"></script>
+<script src="twitch.js?v=20261208184652"></script>
+<script src="multi.js?v=20261208184652"></script>
 </body>
 </html>

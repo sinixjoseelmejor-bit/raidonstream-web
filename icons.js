@@ -7,7 +7,7 @@
    ========================================================= */
 const UI_DIR = 'assets/ui/';
 const EMOJI_ICON = {
-  '🪙': 'moneda', '🔑': 'llave', '🧪': 'pocion', '🃏': 'carta', '🧰': 'cofre_madera',
+  '🪙': 'moneda', '🔑': 'llave', '🧪': 'pocion', '🃏': 'carta', '🧰': 'cofre_madera', '🎟': 'ficha',
   '⚔': 'nav_raids', '🛡': 'nav_personajes', '🛒': 'nav_tienda', '🗺': 'nav_campana', '🌋': 'nav_mapas',
   '💀': 'nodo_elite', '☠': 'nodo_elite', '👑': 'nodo_jefe', '🏆': 'trofeo', '🎉': 'trofeo',
   '🔒': 'candado', '🏳': 'bandera_blanca', '❤': 'stat_vida', '⏱': 'stat_velocidad', '🎯': 'stat_alcance', '✚': 'stat_curacion',

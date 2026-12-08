@@ -589,3 +589,13 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 
 /* ---------- Lobby con raids reales ---------- */
 .rc-avatar { width: 48px; height: 48px; border-radius: 50%; border: 2px solid #9146ff; flex-shrink: 0; }
+
+/* ---------- cofres de la campaña y lealtad ---------- */
+.loyal-chip { font-size: 0.55em; vertical-align: middle; margin-left: 8px; padding: 2px 8px; border-radius: 10px;
+  border: 1px solid var(--lc); color: var(--lc); background: rgba(0,0,0,0.25); }
+.chest-sep { grid-column: 1 / -1; margin: 18px 0 0; }
+.chest-tier { margin: 2px 0; text-align: left; }
+.shopcard select { margin: 6px 0; max-width: 100%; }
+/* barra de arriba apretada (la cartera tiene 5 contadores): menos relleno y, si no cabe, solo iconos */
+@media (max-width: 1500px) { .topbar nav button { padding: 4px 6px 4px 4px; font-size: 13px; } .wallet { gap: 4px; } }
+@media (max-width: 1440px) { .topbar nav button { font-size: 0; gap: 0; padding: 4px; } }
