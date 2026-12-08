@@ -3,29 +3,24 @@
    RaidOnStream — menú, lobby, economía, cofres y mejoras
    ========================================================= */
 
-// ---------- Economía (valores iniciales, sin equilibrar) ----------
+// ---------- Economía (1 moneda = 1 de oro del Excel, 1 carta = 1 pergamino) ----------
 const ECON = {
-  start: { coins: 150, keys: 3, potions: 0, tokens: 0 },
+  start: { coins: 25, keys: 0, potions: 0 },
   slotsBase: 3,                       // raids a la vez
-  slotCost: [500, 1500],              // desbloquear el 4.º y el 5.º espacio
-  epicCost: 10,                       // pociones para desplegar una unidad épica
-  reward: {                           // al terminar una raid en la que colocaste unidad
-    win:  { keys: 2, coins: 30 },
-    lose: { keys: 1, coins: 10 },
-    mvp:  { keys: 1 },
-  },
+  slotCost: [50, 150],                // desbloquear el 4.º y el 5.º espacio
+  epicCost: 5,                        // pociones para desplegar una unidad épica
+  cardsPerWin: 1,                     // cartas por cada unidad tuya en una raid ganada (1 pergamino)
   shop: [
-    { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 100 },
-    { id: 'key5',  name: '5 llaves',    icon: 'llaves_manojo', give: { keys: 5 },     cost: 450 },
-    { id: 'pot10', name: '10 pociones', icon: 'pocion', give: { potions: 10 }, cost: 80 },
-    { id: 'pot50', name: '50 pociones', icon: 'pociones_caja', give: { potions: 50 }, cost: 350 },
+    { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 25 },
+    { id: 'key5',  name: '5 llaves',    icon: 'llaves_manojo', give: { keys: 5 },     cost: 110 },
+    { id: 'pot5',  name: '5 pociones',  icon: 'pocion', give: { potions: 5 }, cost: 10 },
+    { id: 'pot25', name: '25 pociones', icon: 'pociones_caja', give: { potions: 25 }, cost: 40 },
   ],
-  // los cofres están en cofres.js
+  // los cofres y la tienda de cartas están en cofres.js
   // Mejora: cartas + monedas para pasar del nivel L al L+1 (tabla LEVELING, convertida con CHEST_CONV)
   upgradeCards: (L, t) => levelCost(LEVELING.steps[L - 1], t).cards,
   upgradeCoins: (L, t) => levelCost(LEVELING.steps[L - 1], t).coins,
   unlockCost: t => levelCost(LEVELING.unlock, t),
-  cardsPerPlace: CHEST_CONV.scroll,   // cada unidad colocada en batalla da 1 pergamino de su personaje
 };
 
 /* Coste de subir de nivel, en "unidades del Excel" [oro, pergaminos] (tabla de viewer del Excel de nivelado).
@@ -64,8 +59,10 @@ const CAPTAINS = [
 // ---------- Perfil ----------
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
+const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 // personajes disponibles desde el principio; el resto se desbloquea en Personajes pagando cartas y monedas (ECON.unlockCost)
-const STARTERS = ['caballero', 'guerrero', 'arquero', 'abanderado'];
+const STARTERS = ['caballero', 'guerrero', 'arquero'];
+const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
 const isUnlocked = t => STARTERS.includes(t) || !!(P.chars[t] && P.chars[t].unlocked);
 /** Da `n` cartas de `t`. Si está bloqueado y ya junta las cartas para desbloquearlo, lo avisa. */
@@ -85,20 +82,25 @@ function unlockChar(t) {
   Juice.sfx('levelUp'); Juice.confetti(80);
   return true;
 }
-/** Cartas por colocar una unidad en batalla (1 pergamino del Excel). */
-function placeReward(t) {
-  giveCards(t, ECON.cardsPerPlace); persist();
-  toast(`+${ECON.cardsPerPlace} cartas de ${TYPES[t].name}`);
-}
 function newProfile() {
-  return { name: 'Jugador', ...ECON.start, slots: ECON.slotsBase,
+  return { name: 'Jugador', ...ECON.start, slots: ECON.slotsBase, econ: ECON_VERSION,
     chars: Object.fromEntries(Object.keys(TYPES).map(t => [t, { level: 1, cards: 0, spec: null }])),
     stats: { raids: 0, wins: 0, chests: 0 } };
+}
+/** Perfiles de la economía anterior: se respetan niveles y desbloqueos y se pasan monedas, cartas y pociones a la escala nueva. */
+function migrateEcon(p) {
+  if ((p.econ || 1) >= ECON_VERSION) return;
+  p.coins = Math.round((p.coins || 0) / 10) + (p.tokens || 0);      // las fichas desaparecen: 1 ficha = 1 moneda
+  p.potions = Math.round((p.potions || 0) / 2);
+  for (const t in p.chars) p.chars[t].cards = Math.ceil((p.chars[t].cards || 0) / 4);
+  for (const t of OLD_STARTERS) if (p.chars[t]) p.chars[t].unlocked = true;
+  delete p.tokens; delete p.loyal;
+  p.econ = ECON_VERSION;
 }
 function loadProfile() {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; p.tokens ||= 0; return p; }
+    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; migrateEcon(p); return p; }
   } catch { /* perfil dañado: empezar de cero */ }
   // perfil nuevo (v3 reinicia progreso y desbloqueos); del anterior solo se conservan el nombre y la cuenta de Twitch
   const p = newProfile();
@@ -154,7 +156,7 @@ function go(screen, quiet = false) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 function renderWallet() {
-  if (!S.holdWallet) { Juice.countTo($('wCoins'), P.coins); Juice.countTo($('wKeys'), P.keys); Juice.countTo($('wPotions'), P.potions); Juice.countTo($('wTokens'), P.tokens); }
+  if (!S.holdWallet) { Juice.countTo($('wCoins'), P.coins); Juice.countTo($('wKeys'), P.keys); Juice.countTo($('wPotions'), P.potions); }
   $('wSlots').textContent = `${S.joined.length}/${P.slots}`;
 }
 
@@ -277,15 +279,16 @@ function renderRaidScreen() {
     return `<button class="tab ${id === S.current ? 'active' : ''}" data-open="${id}">${esc(x.captain)} <small class="tab-phase" data-id="${id}"></small></button>`;
   }).join('') + (S.joined.length < P.slots ? `<button class="tab add" data-go="lobby">+ Unirse a otra raid</button>` : '');
   $('rsCaptain').textContent = camp ? r.campaign.title : `Raid de ${r.captain}`;
-  $('rsInfo').textContent = r.guest ? `${r.campaign.title} · enemigos nv.${r.difficulty} · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`
-    : camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: 1 Capitán + ${CAMPAIGN_SQUAD - 1} normales`
-    : `Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`;
+  const every = `+1 cada ${VIEWER_EVERY / 60} min`;
+  $('rsInfo').textContent = r.guest ? `${r.campaign.title} · enemigos nv.${r.difficulty} · ${VIEWER_FIRST} unidad al entrar, ${every}`
+    : camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: tu Capitán y ${every}`
+    : `Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidad al entrar, ${every}`;
   $('rsCells').checked = S.showCells;
   if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
   $('rsPick').innerHTML = Object.keys(TYPES).map(t => !isUnlocked(t)
     ? `<div class="pickcard locked" title="Desbloquea a ${TYPES[t].name} en Personajes">${portrait(t, 56)}
       <b>${TYPES[t].name}</b><span>🔒 bloqueado</span></div>` : `
-    <div class="pickcard ${S.pick === t ? 'sel' : ''} ${camp && r.roster.some(u => u.player && u.type === t) ? 'used' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
+    <div class="pickcard ${S.pick === t ? 'sel' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
   $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions})`;
@@ -293,23 +296,30 @@ function renderRaidScreen() {
   tickRaidSide();
 }
 // ¿Puede el jugador colocar otra unidad en esta raid?
+/** Tu nombre en esta raid (en las salas del servidor, el que te dio el servidor). */
+const myName = r => (r.remote ? MP.me : P.name);
 function canPlace(r) {
   if (!r || r.phase !== 'prep') return false;
-  if (r.guest) return !r.waiting && !MP.placing && r.canPlaceMore(MP.me);
-  if (r.campaign) return !(r.remote && MP.placing) && r.roster.filter(u => u.player).length < CAMPAIGN_SQUAD;
-  return r.canPlaceMore(P.name);
+  if (r.remote && MP.placing) return false;
+  if (r.guest) return !r.waiting && r.canPlaceMore(MP.me);
+  return r.canPlaceMore(myName(r));
+}
+/** «Puedes colocar N más» o «siguiente unidad en mm:ss». */
+function quotaText(r, me) {
+  const n = r.unitsOf(me), free = r.unitQuota(me) - n;
+  return free > 0 ? `<b>Puedes colocar ${free} unidad${free > 1 ? 'es' : ''}</b> (cualquier personaje, también repetidos).`
+    : `Siguiente unidad en <b>${fmtTime(r.nextUnitIn(me))}</b>.`;
 }
 function tickRaidSide() {
   const r = curRaid(); if (!r) return;
   let msg;
-  const me = r.guest ? MP.me : P.name;
+  const me = myName(r);
   if (r.campaign && !r.guest) {
     const placed = r.roster.filter(u => u.player);
     if (r.phase === 'prep') msg = (!campCaptainPlaced(r)
       ? `Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.`
-      : placed.length >= CAMPAIGN_SQUAD ? `Escuadra completa.`
-      : `Coloca hasta ${CAMPAIGN_SQUAD - placed.length} personaje${CAMPAIGN_SQUAD - placed.length === 1 ? '' : 's'} más (stats normales; <b>épicos</b> si pagas pociones).`) +
-      ` Llevas ${placed.length}/${CAMPAIGN_SQUAD}. La batalla empieza en ${fmtTime(r.timer)}.`;
+      : `★ Capitán colocado. ${quotaText(r, me)} Ganas 1 unidad más cada ${VIEWER_EVERY / 60} min (<b>épicas</b> si pagas pociones).`) +
+      `<br><span class="muted">Lanza la batalla cuando quieras; si no, empieza sola en ${fmtTime(r.timer)}.</span>`;
     else if (r.phase === 'battle') msg = `⚔ Tus unidades vivas: ${placed.filter(u => !u.dead).length}/${placed.length}`;
     else msg = r.result.win ? '🏆 ¡Nivel superado! Vuelve al mapa para elegir el siguiente.' : '💀 Derrota. Vuelve al mapa para reintentarlo.';
     $('rsStatus').innerHTML = msg;
@@ -322,10 +332,9 @@ function tickRaidSide() {
   }
   const all = r.roster.filter(u => u.player);
   if (r.phase === 'prep') {
-    const n = all.length, free = r.unitQuota(me) - n;
-    msg = !n ? `Elige un personaje y haz clic en la <b>zona azul</b>. Puedes colocar <b>${VIEWER_FIRST} unidades</b> ahora y después <b>1 más cada ${VIEWER_EVERY / 60} min</b>.`
-      : free > 0 ? `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. <b>Puedes colocar ${free} más</b>.`
-      : `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. Siguiente unidad en <b>${fmtTime(r.nextUnitIn(me))}</b>.`;
+    const n = all.length;
+    msg = !n ? `Elige un personaje y haz clic en la <b>zona azul</b>. ${quotaText(r, me)} Ganas <b>1 más cada ${VIEWER_EVERY / 60} min</b> y se acumulan.`
+      : `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. ${quotaText(r, me)}`;
     if (!n && r.viewerCount >= r.maxPlayers) msg = 'La raid está llena: ya hay ' + r.maxPlayers + ' viewers.';
     msg += r.guest ? `<br><span class="muted">${esc(r.captain)} empezará la batalla cuando quiera (como tarde en ${fmtTime(r.timer)}).</span>`
       : r.prepElapsed < LAUNCH_MIN
@@ -381,16 +390,11 @@ function placeMine(x, y) {
     const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, captain, epic, player: true });
     if (err) { toast(esc(err), 'err'); return; }
     if (epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
-    placeReward(S.pick);
     Juice.bump($('rsStatus')); $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
-    // pasar automáticamente al siguiente personaje sin colocar
-    const next = Object.keys(TYPES).find(t => isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));
-    if (next) S.pick = next;
     renderRaidScreen(); return;
   }
   const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, epic: S.epic, player: true });
   if (err) { toast(esc(err), 'err'); return; }
-  placeReward(S.pick);
   if (S.epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); renderRaidScreen(); }
   tickRaidSide();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
@@ -409,18 +413,36 @@ canvas.addEventListener('click', e => {
   const p = canvasPos(e); placeMine(p.x, p.y);
 });
 
-// Recompensas al terminar una raid
+/* Recompensas de una raid para cada jugador que colocó unidades:
+   · si se gana, 1 carta por cada unidad suya (5 caballeros → 5 cartas de Caballero) y el extra del nivel (élite o jefe);
+   · un cofre: bronce al ganar (el MVP, plata en niveles normales y oro en élites y jefes) o de consuelo al perder. */
+function raidRewards(r, win) {
+  const me = myName(r), mine = r.roster.filter(u => u.owner === me && TYPES[u.type]);
+  if (!mine.length) return null;
+  P.stats.raids++; if (win) P.stats.wins++;
+  const lines = [], fly = { coins: 0, keys: 0, potions: 0 };
+  if (win) {
+    const per = {};
+    mine.forEach(u => { per[u.type] = (per[u.type] || 0) + ECON.cardsPerWin; });
+    for (const [t, n] of Object.entries(per)) { giveCards(t, n); lines.push(`+${n} ${cardWord(n)} de ${TYPES[t].name}`); }
+    const b = r.campaign && r.campaign.bonus;
+    if (b) {
+      if (b.potions) { P.potions += b.potions; fly.potions = b.potions; lines.push(`+${b.potions} 🧪`); }
+      if (b.keys) { P.keys += b.keys; fly.keys = b.keys; lines.push(`+${b.keys} 🔑`); }
+      if (b.rare) cardItems(b.rare, 'Rare', Math.random).forEach(c => { giveCards(c.type, c.n); lines.push(`+${c.n} ${cardWord(c.n)} de ${TYPES[c.type].name}`); });
+    }
+  }
+  const mvp = !!r.result && r.result.mvp === me;
+  persist();
+  return { lines, fly, mvp, chest: raidChest(win, mvp, r.campaign && r.campaign.kind) };
+}
 function onRaidEnd(r, win) {
   if (r.campaign && !r.guest) { onCampaignEnd(r, win); if (S.screen === 'raid') renderRaidScreen(); return; }
-  if (!r.roster.some(u => u.player)) return;
-  const rw = win ? ECON.reward.win : ECON.reward.lose;
-  let keys = rw.keys, coins = rw.coins;
-  const mvp = r.result.mvp === (r.guest ? MP.me : P.name);
-  if (mvp) keys += ECON.reward.mvp.keys;
-  P.keys += keys; P.coins += coins; P.stats.raids++; if (win) P.stats.wins++;
-  const t = toast(`<b>${win ? '🏆 Victoria' : '💀 Derrota'}</b> en la raid de ${esc(r.captain)}${mvp ? ' · 👑 ¡Fuiste el MVP!' : ''}<br>+${keys} 🔑 · +${coins} 🪙`, win ? 'win' : '');
-  flyRewards(t, { keys, coins });
-  persist();
+  const rw = raidRewards(r, win); if (!rw) return;
+  const t = toast(`<b>${win ? '🏆 Victoria' : '💀 Derrota'}</b> en la raid de ${esc(r.captain)}${rw.mvp ? ' · 👑 ¡Fuiste el MVP!' : ''}` +
+    `${rw.lines.length ? '<br>' + rw.lines.join(' · ') : ''}<br>${ico('cofre_' + rw.chest, 20)} ${CHESTS[rw.chest].name}`, win ? 'win' : '');
+  flyRewards(t, rw.fly);
+  setTimeout(() => queueChest(rw.chest), 2500);          // el cofre se abre después de ver el resultado
   if (S.screen === 'raid') renderRaidScreen();
 }
 
@@ -506,17 +528,13 @@ function chestArt(key, size = 128) {
 }
 function renderChests() {
   const buy = Object.entries(CHESTS).filter(([, c]) => c.keys);
-  const card = ([k, c]) => {
-    const tiers = c.tiers ? Object.keys(c.tiers) : [null];
-    const lim = c.loyal ? `<div class="muted small">Este mes: ${loyalCount(k)}/${c.limit} (después da lo de un cofre de oro)</div>` : '';
-    return `<div class="chestcard ${c.keys && P.keys >= c.keys ? 'can' : ''}" style="--c:${c.color}">${chestArt(k)}<h3>${c.name}</h3>
-      ${tiers.map(t => `<div class="small chest-tier">${t ? `<b style="color:${LOYALTY[t].color}">${LOYALTY[t].name}:</b> ` : ''}${chestSummary(k, t)}</div>`).join('')}
-      <div class="muted small">${c.where}</div>${lim}
+  const card = ([k, c]) => `<div class="chestcard ${c.keys && P.keys >= c.keys ? 'can' : ''}" style="--c:${c.color}">${chestArt(k)}<h3>${c.name}</h3>
+      <div class="small chest-tier">${chestSummary(k)}</div>
+      <div class="muted small">${c.where}</div>
       ${c.keys ? `<button class="btn primary" data-chest="${k}" ${P.keys >= c.keys ? '' : 'disabled'}>Abrir · ${c.keys} 🔑</button>` : ''}
     </div>`;
-  };
   $('chestList').innerHTML = buy.map(card).join('') +
-    `<h3 class="chest-sep">Cofres de la campaña</h3>` + Object.entries(CHESTS).filter(([, c]) => !c.keys).map(card).join('');
+    `<h3 class="chest-sep">Cofres de las raids</h3>` + Object.entries(CHESTS).filter(([, c]) => !c.keys).map(card).join('');
 }
 $('chestList').addEventListener('click', e => { const b = e.target.closest('[data-chest]'); if (b) openChest(b.dataset.chest); });
 
@@ -524,25 +542,27 @@ const LOOT_UI = {
   coins:   { icon: '🪙', img: 'moneda', word: 'monedas' },
   keys:    { icon: '🔑', img: 'llave',  word: 'llaves' },
   potions: { icon: '🧪', img: 'pocion', word: 'pociones' },
-  tokens:  { icon: '🎟', img: 'ficha',  word: 'fichas' },
 };
-function rollChest(key, tier) {
-  return rollChestLoot(key, tier).map(it => it.kind === 'cards'
-    ? { type: it.type, text: `+${it.n} cartas de ${TYPES[it.type].name}`, apply: () => giveCards(it.type, it.n) }
+const cardWord = n => n === 1 ? 'carta' : 'cartas';
+function rollChest(key) {
+  return rollChestLoot(key).map(it => it.kind === 'cards'
+    ? { type: it.type, text: `+${it.n} ${cardWord(it.n)} de ${TYPES[it.type].name}`, apply: () => giveCards(it.type, it.n) }
     : { ...LOOT_UI[it.kind], kind: it.kind, n: it.n, text: `+${it.n} ${LOOT_UI[it.kind].word}`, apply: () => { P[it.kind] += it.n; } });
 }
-/** Abre un cofre. `free`: premio (no cuesta llaves). `tier`: nivel de lealtad de los cofres de lealtad. */
-function openChest(key, free = false, tier = null) {
-  let c = CHESTS[key];
+/** Cola de cofres ganados: se abren de uno en uno (al cerrar uno, el siguiente). */
+const CHEST_QUEUE = [];
+function queueChest(key) {
+  CHEST_QUEUE.push(key);
+  if ($('modal').classList.contains('hidden')) openChest(CHEST_QUEUE.shift(), true);
+}
+/** Abre un cofre. `free`: premio (no cuesta llaves). */
+function openChest(key, free = false) {
+  const c = CHESTS[key];
   if (!free && P.keys < c.keys) { toast('No tienes suficientes llaves.', 'err'); return; }
   if (!free) P.keys -= c.keys;
-  if (c.loyal) {                        // límite del mes: después cuenta como un cofre de oro
-    if (loyalCount(key) >= c.limit) { toast(`Ya has abierto ${c.limit} ${c.name.toLowerCase()} este mes: este da lo de un cofre de oro.`); key = 'oro'; tier = null; c = CHESTS.oro; }
-    else P.loyal.n[key] = loyalCount(key) + 1;
-  }
   P.stats.chests++;
-  const title = chestTitle(key, tier);
-  const items = rollChest(key, tier);
+  const title = chestTitle(key);
+  const items = rollChest(key);
   renderWallet();                       // las llaves gastadas bajan ya
   S.holdWallet = true;                  // lo ganado se suma al cerrar, cuando los iconos llegan a la cartera
   items.forEach(i => i.apply()); persist();
@@ -555,7 +575,7 @@ function openChest(key, free = false, tier = null) {
         <p class="muted tap-hint">Toca para abrir</p>`;
       setTimeout(() => { Juice.sfx('chestHit'); const st = box.querySelector('.chest-stage'); if (st && !busy) st.classList.add('idle'); }, 420);
     } else if (step < items.length) {
-      const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : it.icon === '🎟' ? '#5fe0d8' : '#f3c45a';
+      const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : '#f3c45a';
       box.innerHTML = `<h2>${title}</h2><div class="reward pop"><div class="rays" style="--rc:${rc}"></div>
         ${it.type ? portrait(it.type, 128) : `<div class="big-icon">${ico(it.img, 128)}</div>`}
         ${rar ? `<div class="reward-rarity" style="color:${rar.color}">${rar.name}</div>` : ''}
@@ -578,8 +598,9 @@ function openChest(key, free = false, tier = null) {
         ev.stopPropagation();
         const from = $('modalClose');
         const got = k => items.filter(i => i.kind === k).reduce((a, i) => a + i.n, 0);
-        flyRewards(from, { coins: got('coins') ? 1 : 0, keys: got('keys'), potions: got('potions') ? 1 : 0, tokens: got('tokens') }, true);
+        flyRewards(from, { coins: got('coins') ? 1 : 0, keys: got('keys'), potions: got('potions') ? 1 : 0 }, true);
         closeModal();
+        if (CHEST_QUEUE.length) setTimeout(() => openChest(CHEST_QUEUE.shift(), true), 600);
       };
     }
   };
@@ -609,12 +630,11 @@ function closeModal() {
   setTimeout(() => { S.holdWallet = false; renderWallet(); }, 450);
 }
 /** Iconos de recompensa que vuelan desde `from` a la cartera. `held`: la cartera ya estaba retenida. */
-function flyRewards(from, { coins = 0, keys = 0, potions = 0, tokens = 0 }, held = false) {
+function flyRewards(from, { coins = 0, keys = 0, potions = 0 }, held = false) {
   if (!held) S.holdWallet = true;
-  if (coins) Juice.flyTo(from, 'wCoins', 'moneda', Math.ceil(Math.min(10, 3 + coins / 15)));
+  if (coins) Juice.flyTo(from, 'wCoins', 'moneda', Math.ceil(Math.min(10, 3 + coins / 3)));
   if (keys) Juice.flyTo(from, 'wKeys', 'llave', Math.min(8, keys * 2), { delay: 120 });
   if (potions) Juice.flyTo(from, 'wPotions', 'pocion', Math.min(8, 2 + potions / 2), { delay: 240 });
-  if (tokens) Juice.flyTo(from, 'wTokens', 'ficha', Math.min(8, 2 + tokens / 3), { delay: 360 });
   if (!held) setTimeout(() => { S.holdWallet = false; renderWallet(); }, 550);
 }
 
@@ -628,29 +648,42 @@ function renderShop() {
     : `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>Espacios de raid</h3><div class="muted small">¡Tienes el máximo (${P.slots})!</div></div>`;
   $('shopList').innerHTML = slotItem + ECON.shop.map(it => `
     <div class="shopcard"><div class="big-icon">${ico(it.icon, 96)}</div><h3>${it.name}</h3>
-      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('') + tokenShopCard();
+      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('');
+  $('shopCards').innerHTML = cardOffers().map(o => {
+    const sold = P.shopBought.ids.includes(o.id), b = TYPES[o.type], rar = RARITY[b.rarity];
+    return `<div class="shopcard ${sold ? 'sold' : ''}"><div class="big-icon">${portrait(o.type, 96)}</div>
+      <h3>${o.n} ${cardWord(o.n)} de ${b.name}</h3><div class="small" style="color:${rar.color}">${rar.name}${isUnlocked(o.type) ? '' : ' · 🔒 bloqueado'}</div>
+      <button class="btn primary" data-offer="${o.id}" ${!sold && P.coins >= o.cost ? '' : 'disabled'}>${sold ? 'Comprado' : `${o.cost} 🪙`}</button></div>`;
+  }).join('');
+  tickShopTimer();
   animatePortraits();
 }
-// Cartas a elegir: se pagan con las fichas de los cofres
-function tokenShopCard() {
-  S.tokenPick = TYPES[S.tokenPick] ? S.tokenPick : Object.keys(TYPES)[0];
-  const t = S.tokenPick, cost = TOKEN_SHOP.cost[TYPES[t].rarity];
-  return `<div class="shopcard"><div class="big-icon">${portrait(t, 96)}</div><h3>${TOKEN_SHOP.cards} cartas a elegir</h3>
-    <select id="tokenPick">${Object.keys(TYPES).map(k => `<option value="${k}" ${k === t ? 'selected' : ''}>${TYPES[k].name} · ${RARITY[TYPES[k].rarity].name}</option>`).join('')}</select>
-    <button class="btn primary" data-tokens ${P.tokens >= cost ? '' : 'disabled'}>${cost} ${ico('ficha', 20)}</button></div>`;
+/** Ofertas de cartas de esta hora (las compradas se recuerdan hasta que cambian). */
+function cardOffers() {
+  const h = shopHour();
+  if (!P.shopBought || P.shopBought.hour !== h) P.shopBought = { hour: h, ids: [] };
+  return cardShopOffers(h, P.name);
 }
-$('shopList').addEventListener('change', e => { if (e.target.id === 'tokenPick') { S.tokenPick = e.target.value; renderShop(); } });
+function tickShopTimer() {
+  const el = $('shopTimer'); if (!el) return;
+  const left = (shopHour() + 1) * CARD_SHOP.hourMs - Date.now();
+  el.textContent = `Ofertas nuevas en ${fmtTime(left / 1000)}`;
+}
+setInterval(() => {
+  if (S.screen !== 'tienda') return;
+  if (P.shopBought && P.shopBought.hour !== shopHour()) renderShop(); else tickShopTimer();
+}, 1000);
+$('shopCards').addEventListener('click', e => {
+  const b = e.target.closest('[data-offer]'); if (!b) return;
+  const o = cardOffers().find(x => x.id === b.dataset.offer);
+  if (!o || P.shopBought.ids.includes(o.id) || P.coins < o.cost) return;
+  P.coins -= o.cost; P.shopBought.ids.push(o.id); giveCards(o.type, o.n); persist();
+  Juice.burstEl(b, { n: 24, speed: 300 }); Juice.sfx('card'); Juice.bump(b.closest('.shopcard'));
+  toast(`+${o.n} ${cardWord(o.n)} de ${TYPES[o.type].name}`, 'win');
+  renderShop();
+});
 $('shopList').addEventListener('click', e => {
-  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]'), tk = e.target.closest('[data-tokens]');
-  if (tk) {
-    const t = S.tokenPick, cost = TOKEN_SHOP.cost[TYPES[t].rarity];
-    if (P.tokens < cost) return;
-    P.tokens -= cost; giveCards(t, TOKEN_SHOP.cards); persist();
-    Juice.burstEl(tk, { n: 24, speed: 300 }); Juice.sfx('card'); Juice.bump(tk.closest('.shopcard'));
-    toast(`+${TOKEN_SHOP.cards} cartas de ${TYPES[t].name}`, 'win');
-    renderWallet(); renderShop();
-    return;
-  }
+  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]');
   if (b) {
     const it = ECON.shop.find(x => x.id === b.dataset.buy);
     if (P.coins < it.cost) return;

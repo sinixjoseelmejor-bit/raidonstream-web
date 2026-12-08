@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RaidOnStream</title>
-<link rel="stylesheet" href="style.css?v=20261208191633">
+<link rel="stylesheet" href="style.css?v=20261208201823">
 </head>
 <body>
 <header class="topbar">
@@ -22,7 +22,6 @@
     <span title="Monedas"><img class="ico px" src="assets/ui/moneda.png" width="32" height="32" alt=""><b id="wCoins">0</b></span>
     <span title="Llaves"><img class="ico px" src="assets/ui/llave.png" width="32" height="32" alt=""><b id="wKeys">0</b></span>
     <span title="Pociones"><img class="ico px" src="assets/ui/pocion.png" width="32" height="32" alt=""><b id="wPotions">0</b></span>
-    <span title="Fichas (cartas a elegir en la tienda)"><img class="ico px" src="assets/ui/ficha.png" width="32" height="32" alt=""><b id="wTokens">0</b></span>
     <span title="Raids activas"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""><b id="wSlots">0/3</b></span>
     <button class="mute-btn" id="muteBtn" title="Sonido"><img class="ico px" src="assets/ui/sonido_on.png" width="32" height="32" alt=""></button>
   </div>
@@ -94,7 +93,7 @@
 <section class="screen hidden" id="scr-cofres">
   <div class="page">
     <h2>Cofres</h2>
-    <p class="muted">Cada nivel de la campaña da un cofre. Cuanto más lejos llegas sin perder, mejor es tu lealtad (bronce → plata → oro) y mejores son los cofres de lealtad. El de mazmorra se compra con llaves.</p>
+    <p class="muted">Cada raid ganada da un cofre de bronce; el MVP se lleva uno de plata, o de oro en élites y jefes. Si pierdes, uno de consuelo. El de mazmorra se compra con llaves.</p>
     <div class="grid" id="chestList"></div>
   </div>
 </section>
@@ -103,6 +102,9 @@
 <section class="screen hidden" id="scr-tienda">
   <div class="page">
     <h2>Tienda</h2>
+    <h3 class="chest-sep">Cartas de la hora <span class="muted small" id="shopTimer"></span></h3>
+    <div class="grid" id="shopCards"></div>
+    <h3 class="chest-sep">Llaves, pociones y espacios</h3>
     <div class="grid" id="shopList"></div>
     <button class="btn tiny" id="resetBtn">Borrar progreso</button>
   </div>
@@ -149,16 +151,16 @@
 <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toasts"></div>
 
-<script src="juice.js?v=20261208191633"></script>
-<script src="icons.js?v=20261208191633"></script>
-<script src="stats.js?v=20261208191633"></script>
-<script src="enemies.js?v=20261208191633"></script>
-<script src="engine.js?v=20261208191633"></script>
-<script src="map.js?v=20261208191633"></script>
-<script src="cofres.js?v=20261208191633"></script>
-<script src="app.js?v=20261208191633"></script>
-<script src="campaign.js?v=20261208191633"></script>
-<script src="twitch.js?v=20261208191633"></script>
-<script src="multi.js?v=20261208191633"></script>
+<script src="juice.js?v=20261208201823"></script>
+<script src="icons.js?v=20261208201823"></script>
+<script src="stats.js?v=20261208201823"></script>
+<script src="enemies.js?v=20261208201823"></script>
+<script src="engine.js?v=20261208201823"></script>
+<script src="map.js?v=20261208201823"></script>
+<script src="cofres.js?v=20261208201823"></script>
+<script src="app.js?v=20261208201823"></script>
+<script src="campaign.js?v=20261208201823"></script>
+<script src="twitch.js?v=20261208201823"></script>
+<script src="multi.js?v=20261208201823"></script>
 </body>
 </html>

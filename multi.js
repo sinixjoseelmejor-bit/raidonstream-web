@@ -12,7 +12,7 @@ const MP_SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
   ? 'ws://127.0.0.1:8787'                                  // npx wrangler dev (carpeta servidor/)
   : 'wss://salas.squarerootstudiogame.com';
 const MP_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // sin 0/O ni 1/I: no se confunden al leerlos en el directo
-const MP_PREP = 5 * 60;                                    // al abrir la raid, la preparación dura 5 min
+const MP_PREP = PREP_TIME;                                 // preparación de una raid con viewers (como mucho 30 min)
 const MP_PENDING = 'ros_raid_pendiente';
 const MP = { role: null, ws: null, code: null, online: false, me: null, placing: false, nViewers: 0, create: null };
 
@@ -41,7 +41,7 @@ function mpMirror(r, guest) {
 
 Raid.prototype.applySnap = function (s, first = false) {
   const prev = this.phase;
-  Object.assign(this, { phase: s.ph, timer: s.tm, prepTotal: s.pt, firstAt: s.fa || {} });
+  Object.assign(this, { phase: s.ph, timer: s.tm, prepTotal: s.pt, firstAt: s.fa || {}, joinAt: s.ja || {} });
   this.shake = Math.max(this.shake, s.sh || 0);
   const byId = this._byId || (this._byId = new Map());
   const seen = new Set();
@@ -150,12 +150,15 @@ function mpToServer(r) {
     .map(u => ({ type: u.type, level: u.lvl, spec: P.chars[u.type].spec, epic: u.epic, x: u.x, y: u.y }));
   // raid guardada o batalla ya empezada: el servidor sigue justo desde ahí
   const state = r.resumed || r.phase === 'battle' ? r.saveState() : null;
+  // la preparación sigue por donde iba (las unidades del streamer se cuentan desde el principio)
+  const left = r.prepTotal === MP_PREP ? Math.max(30, r.timer) : MP_PREP;
   MP.create = { t: 'create',
-    raid: { title: c.title, act: c.act, node: c.node, difficulty: r.difficulty, seed: r.mapSeed, enemies: c.enemies, prep: MP_PREP },
+    raid: { title: c.title, act: c.act, node: c.node, kind: c.kind, bonus: c.bonus, difficulty: r.difficulty, seed: r.mapSeed,
+      enemies: c.enemies, prep: MP_PREP, left },
     map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units, ...(state ? { state } : {}) };
   mpMirror(r, false);
   r.srvState = state;
-  if (!state) { r.timer = MP_PREP; r.prepTotal = MP_PREP; }
+  if (!state) { r.timer = left; r.prepTotal = MP_PREP; }
   r.share = { code: MP.code, site: mpSite() };
   if (MP.online) { mpSend(MP.create); MP.create = null; }   // si no, se manda al conectar
   if (S.screen === 'raid') renderRaidScreen();
@@ -305,7 +308,7 @@ function mpViewerMsg(m, t0) {
   else if (m.t === 'init') {
     const old = mpRemote(); if (old) S.raids = S.raids.filter(x => x !== old);
     const r = new Raid({ id: 'sala', captain: m.host, difficulty: m.diff, maxPlayers: m.max,
-      campaign: { node: null, act: m.act, mapSeed: m.seed, enemies: [], npc: [0, 0], title: m.title } });
+      campaign: { node: null, act: m.act, mapSeed: m.seed, enemies: [], npc: [0, 0], title: m.title, kind: m.kind, bonus: m.bonus } });
     mpMirror(r, true);
     r.code = MP.code; r.onEnd = onRaidEnd;
     r.applySnap(m, true);
@@ -329,7 +332,7 @@ function mpViewerMsg(m, t0) {
 function mpPlace(x, y) {
   const r = mpRemote(); if (!r) return;
   const c = P.chars[S.pick];
-  const epic = S.epic && !(r.campaign && !r.guest && !campCaptainPlaced(r));    // el Capitán del streamer no es épico
+  const epic = S.epic && !(!r.guest && !campCaptainPlaced(r));    // el Capitán del streamer no es épico
   MP.placing = true;
   setTimeout(() => { MP.placing = false; }, 3000);          // por si se pierde la respuesta
   mpSend({ t: 'place', type: S.pick, level: c.level, spec: c.spec, epic, x, y });
@@ -339,12 +342,6 @@ function mpPlaced(m) {
   MP.placing = false;
   if (!m.ok) { toast(esc(m.err || 'No se pudo colocar la unidad.'), 'err'); return; }
   if (m.epic && !m.again) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
-  if (!m.again && TYPES[m.type]) placeReward(m.type);       // cartas por colocar (una vez por unidad)
-  const r = mpRemote();
-  if (r && !r.guest) {                                       // streamer: pasar al siguiente personaje sin colocar
-    const next = Object.keys(TYPES).find(t => t !== m.type && isUnlocked(t) && !r.roster.some(u => u.player && u.type === t));
-    if (next) S.pick = next;
-  }
   if (S.screen === 'raid') renderRaidScreen();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
 }

@@ -14,14 +14,16 @@ const TILE = 40 * SIZE;         // 1 casilla
 const MOVE_PX = 55 * SIZE;      // px/s para velocidad de movimiento 1 (= 1,4 casillas/s)
 const MAX_LEVEL = 30;
 const EPIC_SCALE = 1.5;         // las unidades épicas se dibujan un 50% más grandes (pero ocupan el mismo sitio)
-const PREP_TIME = 45;           // preparación de una raid de campaña (s)
-// Raids de streamer (online): el streamer coloca 1 unidad «Capitán»; cada viewer coloca 2 al entrar
-// y luego gana 1 más cada 5 min (contados desde su primera unidad). La batalla empieza sola a los 30 min,
-// o antes si el streamer la lanza (puede hacerlo a partir del minuto 5).
+// Colocación: el streamer coloca su unidad «Capitán» y, como un viewer, 1 unidad más cada 5 min.
+// Cada viewer coloca 1 unidad al entrar y gana 1 más cada 5 min (contados desde que entró; se acumulan),
+// de cualquier personaje (puede repetir). La preparación dura como mucho 30 min.
+// Campaña: el streamer lanza la batalla cuando quiera. Raids de streamers NPC: a partir del minuto 5.
 const PREP_ONLINE = 30 * 60;
+const PREP_TIME = PREP_ONLINE;  // preparación de una raid de campaña (s)
 const LAUNCH_MIN = 5 * 60;
-const VIEWER_FIRST = 2;
+const VIEWER_FIRST = 1;
 const VIEWER_EVERY = 5 * 60;
+const NPC_JOIN_WINDOW = 40;     // campaña: los viewers NPC entran en los primeros segundos
 const BATTLE_TIME = 120;        // duración máxima de la batalla
 const RESULT_TIME = 10;         // segundos mostrando el resultado antes de la siguiente raid
 
@@ -123,7 +125,6 @@ for (const t in TYPES) TYPES[t].rarity = UNIT_STATS[t].rarity;
 const RARITY = { Common: { name: 'Común', color: '#b8b8b8', weight: 4 }, Uncommon: { name: 'Poco común', color: '#6fd06f', weight: 3 },
   Rare: { name: 'Rara', color: '#5aa8ff', weight: 2 }, Mythic: { name: 'Mítica', color: '#c77dff', weight: 1.5 },
   Legendary: { name: 'Legendaria', color: '#ffb347', weight: 1 } };
-const CAMPAIGN_SQUAD = 3;        // personajes que colocas en un nivel de campaña (uno de cada)
 // Personaje al azar para un NPC: los más raros salen menos
 function randomType(rng = Math.random, skip = []) {
   const ks = Object.keys(TYPES).filter(k => !skip.includes(k)), tot = ks.reduce((a, k) => a + RARITY[TYPES[k].rarity].weight, 0);
@@ -301,28 +302,39 @@ class Raid {
 
   // jugadores distintos (streamer incluido) y viewers distintos (sin el streamer)
   get playerCount() { return new Set(this.roster.map(u => u.owner)).size; }
-  get viewerCount() { return new Set(this.roster.filter(u => !u.captain).map(u => u.owner)).size; }
+  get viewerCount() { return new Set(this.roster.filter(u => !u.captain && !this.isStreamer(u.owner)).map(u => u.owner)).size; }
   get prepElapsed() { return this.prepTotal - this.timer; }
   get canLaunch() { return this.phase === 'prep' && (this.campaign || this.prepElapsed >= LAUNCH_MIN); }
 
-  // ---------- Cupo de unidades de un viewer ----------
+  // ---------- Cupo de unidades (sin contar el Capitán) ----------
+  /** ¿Es `owner` el streamer de esta raid de campaña? */
+  isStreamer(owner) { return !!this.campaign && owner === this.captain; }
   unitsOf(owner) { return this.roster.filter(u => u.owner === owner && !u.captain).length; }
+  /** Apunta cuándo entra un viewer (las unidades se cuentan desde ahí). */
+  join(owner) { if (this.phase === 'prep' && this.joinAt[owner] == null) this.joinAt[owner] = this.prepElapsed; }
+  /** Segundo de preparación desde el que cuenta el cupo de `owner` y unidades que tiene de salida. */
+  quotaBase(owner) {
+    if (this.isStreamer(owner)) return [0, 0];                 // el streamer: su Capitán y 1 más cada 5 min
+    const j = this.joinAt[owner] ?? this.firstAt[owner];
+    return [j ?? this.prepElapsed, VIEWER_FIRST];
+  }
   /** Unidades que `owner` puede tener colocadas en el instante `at` (segundos de preparación). */
   unitQuota(owner, at = this.prepElapsed) {
-    const f = this.firstAt[owner];
-    return f == null ? VIEWER_FIRST : VIEWER_FIRST + Math.floor(Math.max(0, at - f) / VIEWER_EVERY);
+    const [base, first] = this.quotaBase(owner);
+    return first + Math.floor(Math.max(0, at - base) / VIEWER_EVERY);
   }
-  /** Segundos hasta que `owner` gane otra unidad (0 si aún no ha colocado ninguna). */
+  /** Segundos hasta que `owner` gane otra unidad. */
   nextUnitIn(owner) {
-    const f = this.firstAt[owner]; if (f == null) return 0;
-    const k = Math.floor((this.prepElapsed - f) / VIEWER_EVERY) + 1;
-    return f + k * VIEWER_EVERY - this.prepElapsed;
+    const [base] = this.quotaBase(owner);
+    const k = Math.floor(Math.max(0, this.prepElapsed - base) / VIEWER_EVERY) + 1;
+    return base + k * VIEWER_EVERY - this.prepElapsed;
   }
-  /** ¿Puede `owner` colocar otra unidad ahora mismo? */
+  /** ¿Puede `owner` colocar otra unidad ahora mismo? (el Capitán del streamer no cuenta) */
   canPlaceMore(owner) {
     if (this.phase !== 'prep') return false;
+    if (this.isStreamer(owner) && !this.roster.some(u => u.owner === owner && u.captain)) return true;
     const n = this.unitsOf(owner);
-    return n < this.unitQuota(owner) && (n > 0 || this.viewerCount < this.maxPlayers);
+    return n < this.unitQuota(owner) && (n > 0 || this.isStreamer(owner) || this.viewerCount < this.maxPlayers);
   }
 
   startPrep() {
@@ -336,10 +348,12 @@ class Raid {
     this.prepTotal = this.campaign ? PREP_TIME : PREP_ONLINE;
     this.phase = 'prep'; this.timer = this.prepTotal;
     this.firstAt = {};                           // viewer -> segundo de preparación en que colocó su primera unidad
+    this.joinAt = {};                            // viewer -> segundo de preparación en que entró
     if (this.campaign) {
-      // NPC que se unirán durante la preparación (1 unidad cada uno)
+      // viewers NPC: entran en los primeros segundos con 1 unidad y después ponen 1 más cada 5 min
       const npcCount = randInt(...this.campaign.npc);
-      this.npcQueue = Array.from({ length: npcCount }, () => rand(2, this.prepTotal - 3)).sort((a, b) => a - b);
+      this.npcQueue = Array.from({ length: npcCount }, () => ({ t: rand(2, Math.min(NPC_JOIN_WINDOW, this.prepTotal - 3)), name: null }))
+        .sort((a, b) => a.t - b.t);
     } else {
       // el streamer (NPC) lanza la raid en algún momento entre el minuto 5 y el 30, más a menudo pronto
       this.launchAt = LAUNCH_MIN + (PREP_ONLINE - LAUNCH_MIN) * Math.random() ** 2;
@@ -384,7 +398,7 @@ class Raid {
     const keep = new Set(this.roster);
     return {
       v: 1, phase: this.phase, timer: this.timer, prepTotal: this.prepTotal, time: this.time, round: this.round,
-      difficulty: this.difficulty, firstAt: this.firstAt, npcQueue: this.npcQueue || [],
+      difficulty: this.difficulty, firstAt: this.firstAt, joinAt: this.joinAt, npcQueue: this.npcQueue || [],
       units: this.units.filter(u => !u.dead || keep.has(u)).map(u => ({ ...u, target: ref(u.target), summoner: ref(u.summoner),
         burnFrom: ref(u.burnFrom), spec: u.specKey || null, state: u.dead ? 'idle' : u.state === 'attack' ? 'idle' : u.state })),
       roster: this.roster.map(u => u.id),
@@ -403,7 +417,8 @@ class Raid {
       u.hpShow = u.hp; u.spawnT = null; u.hitT = 0; u.flash = 0;
     });
     Object.assign(this, { phase: st.phase, timer: st.timer, prepTotal: st.prepTotal, time: st.time, round: st.round,
-      difficulty: st.difficulty, firstAt: st.firstAt || {}, npcQueue: st.npcQueue || [] });
+      difficulty: st.difficulty, firstAt: st.firstAt || {}, joinAt: st.joinAt || {},
+      npcQueue: (st.npcQueue || []).map(q => (typeof q === 'number' ? { t: q, name: null } : q)) });
     this.units = st.units;
     this.roster = st.roster.map(get).filter(Boolean);
     this.projectiles = st.projectiles.map(p => ({ ...p, target: get(p.target), from: get(p.from) })).filter(p => p.target && p.from);
@@ -423,7 +438,7 @@ class Raid {
     const fresh = list => full ? list.filter(x => x.t < 0.3) : list.filter(x => !x._s);
     const mark = list => { if (!full) list.forEach(x => { x._s = 1; }); return list; };
     return {
-      t: 'snap', ph: this.phase, tm: r1(this.timer), pt: this.prepTotal, fa: this.firstAt, res: this.result, sh: r2(this.shake),
+      t: 'snap', ph: this.phase, tm: r1(this.timer), pt: this.prepTotal, fa: this.firstAt, ja: this.joinAt, res: this.result, sh: r2(this.shake),
       u: this.units.map(u => [u.id, u.type, u.team === 'ally' ? 1 : 0, r1(u.x), r1(u.y), r1(u.hp), r1(u.maxHp), u.state, u.dir,
         u.dead ? 1 : 0, u.owner || '', u.lvl, (u.epic ? 1 : 0) | (u.captain ? 2 : 0) | (u.boss ? 4 : 0) | (roster.has(u) ? 8 : 0),
         r2(u.animT), Math.round(u.dmg + u.healed)]),
@@ -478,18 +493,14 @@ class Raid {
   addUnit({ owner, type, level, x, y, epic = false, spec = null, captain = false, player = false }) {
     if (this.phase !== 'prep') return 'Solo puedes colocar unidades durante la preparación.';
     // Stats: normales por defecto; épicas solo si el viewer paga pociones; Capitán solo para la única unidad del streamer.
-    if (this.campaign && player) {      // campaña: tú eres el streamer. 1 Capitán + el resto normales (o épicas con pociones)
-      const mine = this.roster.filter(u => u.owner === owner);
-      if (mine.some(u => u.type === type)) return `Ya colocaste a tu ${TYPES[type].name}.`;
-      if (mine.length >= CAMPAIGN_SQUAD) return `Ya colocaste tus ${CAMPAIGN_SQUAD} personajes.`;
-      if (captain && mine.some(u => u.captain)) return 'Ya colocaste a tu Capitán.';
-      if (captain) epic = false;
-    } else if (captain) {               // raid online: el streamer coloca una sola unidad Capitán
-      if (this.roster.some(u => u.owner === owner && u.captain)) return 'El streamer ya colocó su Capitán.';
-    } else {                            // viewer: 2 unidades al entrar y 1 más cada 5 min
+    if (captain) {                      // el streamer coloca una sola unidad Capitán (nunca épica)
+      if (this.roster.some(u => u.owner === owner && u.captain)) return 'Ya colocaste a tu Capitán.';
+      epic = false;
+    } else {                            // viewers (y el streamer tras su Capitán): 1 al entrar y 1 más cada 5 min
+      this.join(owner);
       const n = this.unitsOf(owner);
-      if (!n && this.viewerCount >= this.maxPlayers) return 'La raid está llena.';
-      if (n >= this.unitQuota(owner)) return `Ya colocaste tus ${n} unidades. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
+      if (!n && !this.isStreamer(owner) && this.viewerCount >= this.maxPlayers) return 'La raid está llena.';
+      if (n >= this.unitQuota(owner)) return `Ya colocaste ${n === 1 ? 'tu unidad' : `tus ${n} unidades`}. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
     }
     if (x == null) [x, y] = this.freeSpot();
     if (!inRect(x, y, this.map.allyZone)) return 'Coloca la unidad dentro de la zona azul.';
@@ -572,10 +583,14 @@ class Raid {
     }
     if (this.phase === 'prep') {
       if (this.campaign) {
-        while (this.npcQueue.length && this.prepElapsed >= this.npcQueue[0]) {
-          this.npcQueue.shift();
-          this.addUnit({ owner: npcName(this), type: randomType(),
+        while (this.npcQueue.length && this.prepElapsed >= this.npcQueue[0].t) {
+          const q = this.npcQueue.shift(), name = q.name || npcName(this);
+          const err = this.addUnit({ owner: name, type: randomType(),
             level: clamp(this.difficulty + randInt(-2, 2), 1, MAX_LEVEL), epic: Math.random() < 0.08 });
+          if (!err) {                                  // vuelve cuando gane la siguiente unidad
+            this.npcQueue.push({ t: this.prepElapsed + this.nextUnitIn(name) + rand(2, 40), name });
+            this.npcQueue.sort((a, b) => a.t - b.t);
+          }
         }
       } else {
         this.updateNpcViewers();

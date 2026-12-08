@@ -8,7 +8,7 @@ const CAMPAIGN = {
   bossLayers: { 6: 0, 12: 1 }, // nivel → índice del jefe en CAMPAIGN_BOSSES
   nodesPerLayer: [2, 4],
   eliteChance: 0.2,            // probabilidad de que un nivel sea élite (más difícil, mejor premio)
-  prepTime: 45,
+  npc: [3, 7],                 // viewers NPC que se unen a cada nivel
 };
 
 // Enemigos de campaña (estadísticas en enemies.js). from = primer nivel en el que aparecen.
@@ -71,34 +71,38 @@ function nodeEnemies(node, act, rng) {
 }
 
 // ---------- Recompensas ----------
-// Cada nivel da un cofre (cofres.js). Los de lealtad mejoran con el acto: ver loyaltyFor.
-const CAMP_CHESTS = {
-  normalLoyal: 0.3,                                              // probabilidad de que un nivel normal dé uno de lealtad
-  normal: ['leal_tesoro', 'leal_fichas', 'leal_erudito'],
-  elite: ['leal_tesoro', 'leal_fichas', 'leal_erudito', 'leal_heroe'],
+// Todos los que ganan se llevan 1 carta por unidad colocada y un cofre (bronce; el MVP plata u oro: raidChest en cofres.js).
+// Los niveles élite y de jefe dan además un extra a todos los que ganan: pociones, llaves o cartas raras (o mejores).
+const NODE_BONUS = {
+  elite: [{ potions: [3, 5, 8] }, { keys: [1, 2, 3] }, { rare: [2, 3, 5] }],    // uno de los tres
+  boss:  { potions: [3, 5], keys: [3], rare: [2, 3, 5, 6, 8] },                // jefe de mitad de acto
+  final: { potions: [5, 10], keys: [3], rare: [10, 15, 20] },                  // jefe del final del acto
 };
 function rollReward(type, layer, act, rng) {
   const pick = list => list[Math.floor(rng() * list.length)];
-  if (type === 'boss') return { chest: layer === CAMPAIGN.layers ? 'leal_superjefe' : 'leal_jefe' };
-  if (type === 'elite') return { chest: pick(CAMP_CHESTS.elite) };
-  if (rng() < CAMP_CHESTS.normalLoyal) return { chest: pick(CAMP_CHESTS.normal) };
-  return { chest: layer <= 4 ? 'bronce' : layer <= 8 ? 'plata' : 'oro' };
+  const roll = spec => Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, pick(v)]));
+  if (type === 'boss') return { kind: 'boss', bonus: roll(layer === CAMPAIGN.layers ? NODE_BONUS.final : NODE_BONUS.boss) };
+  if (type === 'elite') return { kind: 'elite', bonus: roll(pick(NODE_BONUS.elite)) };
+  return { kind: 'raid', bonus: null };
 }
-function rewardText(r) {
+function bonusText(b) {
   const p = [];
-  if (r.coins) p.push(`${r.coins} 🪙`);
-  if (r.keys) p.push(`${r.keys} 🔑`);
-  if (r.potions) p.push(`${r.potions} 🧪`);
-  if (r.cards) p.push(`${r.cards.n} 🃏 ${TYPES[r.cards.type].name}`);
-  if (r.chest) p.push(`${ico('cofre_' + r.chest, 24)} ${chestTitle(r.chest, loyaltyFor(P.campaign ? P.campaign.act : 1))}`);
+  if (b.potions) p.push(`${b.potions} 🧪`);
+  if (b.keys) p.push(`${b.keys} 🔑`);
+  if (b.rare) p.push(`${b.rare} cartas raras o mejores`);
   return p.join(' · ');
 }
+function rewardText(r) {
+  const mvp = raidChest(true, true, r.kind);
+  return `${ico('cofre_bronce', 24)} Cofre de bronce · MVP: ${ico('cofre_' + mvp, 24)} ${CHESTS[mvp].name.replace('Cofre de ', '')}` +
+    ' · 1 carta por cada unidad tuya' + (r.bonus ? `<div class="node-bonus">Extra para todos: <b>${bonusText(r.bonus)}</b></div>` : '');
+}
 function rewardIcon(r) {                // nombre del icono (assets/ui)
-  if (r.chest) return 'cofre_' + r.chest;
-  if (r.cards) return 'carta';
-  if (r.potions) return 'pocion';
-  if (r.keys) return 'llave';
-  return 'moneda';
+  const b = r.bonus;
+  if (!b) return 'cofre_bronce';
+  if (b.rare) return 'carta';
+  if (b.potions) return 'pocion';
+  return 'llave';
 }
 
 // ---------- Generación del mapa de campaña ----------
@@ -117,7 +121,10 @@ function generateCampaign(seed, act) {
       const type = isBoss ? 'boss' : (L > 2 && rng() < CAMPAIGN.eliteChance ? 'elite' : 'raid');
       const node = { id: `${L}-${j}`, layer: L, idx: j, type, boss: bossIdx, mapSeed: ri(1, 999999), next: [],
         y: n === 1 ? 0.5 : (j + 0.5) / n + (rng() - 0.5) * 0.12 / n };
-      node.reward = rollReward(type, L, act, rng);
+      // la recompensa usa su propio azar; antes gastaba números de `rng` y se siguen gastando igual
+      // para que las campañas ya empezadas conserven sus mapas y enemigos
+      if (type === 'elite') rng(); else if (type !== 'boss' && rng() < 0.3) rng();
+      node.reward = rollReward(type, L, act, mulberry32(node.mapSeed * 7 + 13));
       node.enemies = nodeEnemies(node, act, rng);
       node.diff = nodeDifficulty(L, act, type);
       nodes.push(node);
@@ -192,8 +199,7 @@ function renderCampaign() {
       <text class="cnum" y="${-r - 6}">${n.layer}</text></g></g>`;
   });
   $('campMap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lines}${nodes}</svg>`;
-  const lo = LOYALTY[loyaltyFor(st.act)];
-  $('campTitle').innerHTML = `Campaña · Acto ${st.act} <span class="loyal-chip" style="--lc:${lo.color}" title="Lealtad: mejora en el acto 2 y 3; perder la devuelve a bronce">Lealtad ${lo.name}</span>`;
+  $('campTitle').textContent = `Campaña · Acto ${st.act}`;
   if (S.justDone) {                    // celebrar el nivel recién superado
     const g = $('campMap').querySelector(`[data-node="${S.justDone}"]`);
     S.justDone = null;
@@ -257,7 +263,7 @@ function saveCampaignRaid() {
   if (!r || !P.campaign || r.campaign.act !== P.campaign.act || r.phase === 'result') return;
   if (r.remote && r.srvState) P.campaign.live = { node: r.campaign.node, state: r.srvState };   // última copia del servidor
   else if (r.remote) {        // aún no ha llegado ninguna copia: se guardan tus unidades y el nivel vuelve a la preparación
-    P.campaign.live = { node: r.campaign.node, state: null,
+    P.campaign.live = { node: r.campaign.node, state: null, left: r.timer,
       units: r.roster.filter(u => u.player).map(u => ({ type: u.type, level: u.lvl, epic: !!u.epic, captain: !!u.captain, x: u.x, y: u.y })) };
   } else P.campaign.live = { node: r.campaign.node, state: r.saveState() };
   persist();
@@ -281,13 +287,15 @@ function startCampaignNode(id) {
   if (P.campaign.live && !live) return;                  // hay otra raid guardada: primero esa
   if ((!live && !availableNodes().includes(id)) || campRaid()) return;
   const r = new Raid({ id: 'camp', captain: P.name, difficulty: n.diff.lvl, maxPlayers: 12,
-    campaign: { node: id, act: P.campaign.act, mapSeed: n.mapSeed, enemies: n.enemies, npc: [3, 7],
-      title: `Nivel ${n.layer} · ${NODE_TYPES[n.type].name}` } });
-  r.timer = CAMPAIGN.prepTime;
+    campaign: { node: id, act: P.campaign.act, mapSeed: n.mapSeed, enemies: n.enemies, npc: CAMPAIGN.npc,
+      title: `Nivel ${n.layer} · ${NODE_TYPES[n.type].name}`, kind: n.type, bonus: n.reward.bonus } });
   r.onEnd = onRaidEnd;
   if (live && live.state) r.loadState(live.state);      // sigue justo donde se quedó
-  else if (live) live.units.forEach(u => r.addUnit({ owner: P.name, type: u.type, level: u.level, spec: P.chars[u.type].spec,
+  else if (live) {
+    if (live.left > 0) r.timer = Math.min(r.prepTotal, live.left);   // el tiempo ya pasado cuenta para el cupo de unidades
+    live.units.forEach(u => r.addUnit({ owner: P.name, type: u.type, level: u.level, spec: P.chars[u.type].spec,
     x: u.x, y: u.y, epic: u.epic, captain: u.captain, player: true }));
+  }
   r.resumed = !!live;
   if (live) toast(r.phase === 'battle' ? '▶ Continúa la batalla donde la dejaste.' : '▶ Continúa la preparación donde la dejaste.');
   S.raids.push(r);
@@ -298,25 +306,19 @@ function startCampaignNode(id) {
 function onCampaignEnd(r, win) {
   const st = P.campaign, c = ensureCampaign(), n = c.byId[r.campaign.node];
   delete st.live;
+  const rw = raidRewards(r, win);                    // cartas, extra del nivel y cofre (como cualquier jugador)
+  if (rw) S.pendingChest = { key: rw.chest };        // se abre al volver al mapa
   if (!win) {                // perder una raid reinicia la campaña desde el principio
-    P.stats.raids++;
     P.campaign = null; S.campSel = null; persist();
-    S.pendingChest = { key: 'consuelo' };            // algo de consuelo: se abre al volver al mapa
     toast(`💀 Derrota en el nivel ${n.layer}. La campaña empieza de nuevo desde el acto 1.`, 'err');
     return;
   }
   st.done.push(n.id); st.at = n.id;
-  P.stats.raids++; P.stats.wins++;
-  const rw = n.reward, items = [];
-  if (rw.coins) { P.coins += rw.coins; items.push(`+${rw.coins} 🪙`); }
-  if (rw.keys) { P.keys += rw.keys; items.push(`+${rw.keys} 🔑`); }
-  if (rw.potions) { P.potions += rw.potions; items.push(`+${rw.potions} 🧪`); }
-  if (rw.cards) { giveCards(rw.cards.type, rw.cards.n); items.push(`+${rw.cards.n} cartas de ${TYPES[rw.cards.type].name}`); }
-  const t = toast(`<b>🏆 ¡Nivel ${n.layer} superado!</b><br>${items.join(' · ')}`, 'win');
-  flyRewards(t, { coins: rw.coins || 0, keys: rw.keys || 0, potions: rw.potions || 0 });
+  const t = toast(`<b>🏆 ¡Nivel ${n.layer} superado!</b>${rw && rw.mvp ? ' · 👑 ¡Fuiste el MVP!' : ''}` +
+    `${rw && rw.lines.length ? '<br>' + rw.lines.join(' · ') : ''}`, 'win');
+  if (rw) flyRewards(t, rw.fly);
   persist();
   S.justDone = n.id;
-  if (rw.chest) S.pendingChest = { key: rw.chest, tier: loyaltyFor(st.act) };   // se abre al volver al mapa
   if (n.layer === CAMPAIGN.layers) {
     toast(`<b>🎉 ¡Acto ${st.act} completado!</b> Empieza el acto ${st.act + 1}, más difícil.`, 'win');
     S.actDone = st.act;
@@ -332,5 +334,5 @@ function leaveCampaignRaid() {
   S.current = null;
   go('campana');
   if (S.actDone) { Juice.banner(`¡Acto ${S.actDone} completado!`, `Empieza el acto ${S.actDone + 1}`, 'gold', ico('trofeo', 128)); Juice.confetti(140); Juice.sfx('levelUp'); S.actDone = null; }
-  if (S.pendingChest) { const k = S.pendingChest; S.pendingChest = null; openChest(k.key, true, k.tier); }
+  if (S.pendingChest) { const k = S.pendingChest; S.pendingChest = null; queueChest(k.key); }
 }
