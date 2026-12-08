@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RaidOnStream</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="logo" data-go="menu">RaidOnStream</button>
+  <nav>
+    <button data-go="campana"><img class="ico px" src="assets/ui/nav_campana.png" width="32" height="32" alt=""> Campaña</button>
+    <button data-go="lobby"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""> Raids online</button>
+    <button data-go="personajes"><img class="ico px" src="assets/ui/nav_personajes.png" width="32" height="32" alt=""> Personajes</button>
+    <button data-go="cofres"><img class="ico px" src="assets/ui/cofre_madera.png" width="32" height="32" alt=""> Cofres</button>
+    <button data-go="tienda"><img class="ico px" src="assets/ui/nav_tienda.png" width="32" height="32" alt=""> Tienda</button>
+    <button data-go="mapas"><img class="ico px" src="assets/ui/nav_mapas.png" width="32" height="32" alt=""> Mapas</button>
+  </nav>
+  <div id="twitchChip" class="tw-chip-wrap"></div>
+  <div class="wallet">
+    <span title="Monedas"><img class="ico px" src="assets/ui/moneda.png" width="32" height="32" alt=""><b id="wCoins">0</b></span>
+    <span title="Llaves"><img class="ico px" src="assets/ui/llave.png" width="32" height="32" alt=""><b id="wKeys">0</b></span>
+    <span title="Pociones"><img class="ico px" src="assets/ui/pocion.png" width="32" height="32" alt=""><b id="wPotions">0</b></span>
+    <span title="Raids activas"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""><b id="wSlots">0/3</b></span>
+    <button class="mute-btn" id="muteBtn" title="Sonido"><img class="ico px" src="assets/ui/sonido_on.png" width="32" height="32" alt=""></button>
+  </div>
+</header>
+
+<!-- Menú principal -->
+<section class="screen" id="scr-menu">
+  <div class="embers" id="embers"></div>
+  <div class="hero">
+    <h1>RaidOnStream</h1>
+    <p class="tagline">Únete a las raids, despliega a tus héroes y derrota al jefe del campamento.</p>
+    <div class="menu-chars" id="menuChars"></div>
+    <div class="twitch-box" id="twitchBox"></div>
+    <label class="namefield" id="guestName">Tu nombre de jugador <input id="playerName" maxlength="20"></label>
+    <div class="menu-buttons">
+      <button class="btn big primary" data-go="campana"><img class="ico px" src="assets/ui/nav_campana.png" width="32" height="32" alt=""> Campaña</button>
+      <button class="btn big primary" data-go="lobby"><img class="ico px" src="assets/ui/nav_raids.png" width="32" height="32" alt=""> Raids online</button>
+      <button class="btn big" data-go="personajes"><img class="ico px" src="assets/ui/nav_personajes.png" width="32" height="32" alt=""> Personajes</button>
+      <button class="btn big" data-go="cofres"><img class="ico px" src="assets/ui/cofre_madera.png" width="32" height="32" alt=""> Cofres</button>
+      <button class="btn big" data-go="tienda"><img class="ico px" src="assets/ui/nav_tienda.png" width="32" height="32" alt=""> Tienda</button>
+    </div>
+    <p class="muted" id="menuStats"></p>
+  </div>
+</section>
+
+<!-- Lobby -->
+<section class="screen hidden" id="scr-lobby">
+  <div class="page">
+    <h2>Raids activas</h2>
+    <p class="muted" id="slotInfo"></p>
+    <div class="raidlist" id="raidList"></div>
+  </div>
+</section>
+
+<!-- Raid -->
+<section class="screen hidden" id="scr-raid">
+  <div class="raidtabs" id="raidTabs"></div>
+  <div class="raidwrap">
+    <div class="stage"><canvas id="game" width="1280" height="720"></canvas></div>
+    <aside class="raidside">
+      <h3 id="rsCaptain"></h3>
+      <div class="muted small" id="rsInfo"></div>
+      <div class="muted small">Jugadores: <b id="rsPlayers"></b></div>
+      <div class="status-box" id="rsStatus"></div>
+      <h4>Tu unidad</h4>
+      <div class="pick" id="rsPick"></div>
+      <label class="check"><input type="checkbox" id="rsEpic"> <span id="rsEpicLabel"></span></label>
+      <button class="btn" id="rsAuto">Colocar en posición aleatoria</button>
+      <button class="btn primary only-camp" id="rsStart">⚔ ¡Empezar la batalla ya!</button>
+      <label class="check plain"><input type="checkbox" id="rsCells"> Mostrar terreno (lógica)</label>
+      <button class="btn danger only-online" id="rsLeave">Salir de esta raid</button>
+      <button class="btn only-camp" id="rsBack">🗺 Volver al mapa de campaña</button>
+    </aside>
+  </div>
+</section>
+
+<!-- Personajes -->
+<section class="screen hidden" id="scr-personajes">
+  <div class="page">
+    <h2>Personajes</h2>
+    <p class="muted">Consigue cartas en los cofres y gasta monedas para subir de nivel a tus personajes.</p>
+    <div class="grid" id="charList"></div>
+  </div>
+</section>
+
+<!-- Cofres -->
+<section class="screen hidden" id="scr-cofres">
+  <div class="page">
+    <h2>Cofres</h2>
+    <p class="muted">Ábrelos con las llaves que ganas al final de cada raid o que compras en la tienda.</p>
+    <div class="grid" id="chestList"></div>
+  </div>
+</section>
+
+<!-- Tienda -->
+<section class="screen hidden" id="scr-tienda">
+  <div class="page">
+    <h2>Tienda</h2>
+    <div class="grid" id="shopList"></div>
+    <button class="btn tiny" id="resetBtn">Borrar progreso</button>
+  </div>
+</section>
+
+<!-- Campaña -->
+<section class="screen hidden" id="scr-campana">
+  <div class="page wide">
+    <div class="camp-head">
+      <div><h2 id="campTitle">Campaña</h2><p class="muted" id="campProgress"></p></div>
+      <button class="btn tiny" id="campReset">Nueva campaña</button>
+    </div>
+    <p class="muted">Elige el siguiente nivel siguiendo los caminos. Cada camino da recompensas distintas, pero todos llevan a los jefes.
+      <span class="legend-inline">⚔ Raid · 💀 Élite · 👑 Jefe</span></p>
+    <div class="camp-wrap">
+      <div class="camp-map" id="campMap"></div>
+      <aside class="camp-node status-box" id="campNode"></aside>
+    </div>
+  </div>
+</section>
+
+<!-- Generador de mapas -->
+<section class="screen hidden" id="scr-mapas">
+  <div class="page wide">
+    <h2>Generador de mapas</h2>
+    <p class="muted">Cada raid genera un mapa nuevo a partir de una seed. La misma seed da siempre el mismo mapa.</p>
+    <div class="mapgen">
+      <canvas id="mapCanvas" width="1280" height="720"></canvas>
+      <aside class="mg-side">
+        <label>Seed <input id="mgSeed" type="number" min="1" max="999999"></label>
+        <label>Bioma <select id="mgBiome"></select></label>
+        <label>Ataque <select id="mgOrient"></select></label>
+        <button class="btn primary" id="mgRandom">🎲 Seed aleatoria</button>
+        <label class="check plain"><input type="checkbox" id="mgCells"> Mostrar terreno (lógica)</label>
+        <div id="mgInfo" class="status-box"></div>
+        <h4>Leyenda</h4>
+        <ul class="legend" id="mgLegend"></ul>
+        <p class="muted small">Los ríos solo se cruzan por los puentes. Las flechas pasan por encima de todo.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
+<div id="toasts"></div>
+
+<script src="juice.js"></script>
+<script src="icons.js"></script>
+<script src="stats.js"></script>
+<script src="enemies.js"></script>
+<script src="engine.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+<script src="campaign.js"></script>
+<script src="twitch.js"></script>
+</body>
+</html>

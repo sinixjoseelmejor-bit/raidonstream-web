@@ -1,0 +1,286 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — campaña: mapa de niveles con caminos
+   ========================================================= */
+
+const CAMPAIGN = {
+  layers: 12,                  // niveles por acto
+  bossLayers: { 6: 0, 12: 1 }, // nivel → índice del jefe en CAMPAIGN_BOSSES
+  nodesPerLayer: [2, 4],
+  eliteChance: 0.2,            // probabilidad de que un nivel sea élite (más difícil, mejor premio)
+  prepTime: 45,
+};
+
+// Enemigos de campaña (estadísticas en enemies.js). from = primer nivel en el que aparecen.
+const CAMPAIGN_ENEMIES = [
+  { type: 'barbaro',        weight: 4, from: 1 },
+  { type: 'arquero_goblin', weight: 3, from: 1 },
+  { type: 'esqueleto',      weight: 2, from: 3 },
+  { type: 'picaro',         weight: 2, from: 5 },
+  { type: 'chaman',            weight: 1, from: 4 },
+  { type: 'bombardero_goblin', weight: 2, from: 7 },
+  { type: 'berserker_orco',    weight: 2, from: 9 },
+];
+// Jefes del nivel 6 y del nivel 12 de cada acto (los actos siguientes repiten la lista)
+const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['bestia', 'nigromante']];
+const bossType = (act, idx) => CAMPAIGN_BOSSES[(act - 1) % CAMPAIGN_BOSSES.length][idx];
+const CABECILLA = 'barbaro';                          // jefe de los niveles normales (bárbaro reforzado)
+
+const NODE_TYPES = {
+  raid:  { name: 'Raid',  icon: '⚔', img: 'nav_raids' },
+  elite: { name: 'Élite', icon: '💀', img: 'nodo_elite' },
+  boss:  { name: 'Jefe',  icon: '👑', img: 'nodo_jefe' },
+};
+const REWARD_INFO = {
+  coins:   { icon: '🪙', name: 'Monedas' },
+  keys:    { icon: '🔑', name: 'Llaves' },
+  potions: { icon: '🧪', name: 'Pociones' },
+  cards:   { icon: '🃏', name: 'Cartas' },
+  chest:   { icon: '🧰', name: 'Cofre' },
+};
+
+// ---------- Dificultad ----------
+function nodeDifficulty(layer, act, type) {
+  const step = layer - 1 + (act - 1) * CAMPAIGN.layers;
+  const lvl = clamp(1 + Math.floor(step * 0.6) + (type === 'elite' ? 2 : 0) + (type === 'boss' ? 1 : 0), 1, MAX_LEVEL);
+  const count = 3 + Math.floor(step * 1.2) + (type === 'elite' ? 3 : 0) + (type === 'boss' ? 2 : 0);
+  return { lvl, count: Math.min(count, 40) };
+}
+function nodeEnemies(node, act, rng) {
+  const { lvl, count } = nodeDifficulty(node.layer, act, node.type);
+  const pool = CAMPAIGN_ENEMIES.filter(e => node.layer + (act - 1) * CAMPAIGN.layers >= e.from);
+  const total = pool.reduce((s, e) => s + e.weight, 0);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let r = rng() * total, e = pool[0];
+    for (const p of pool) { r -= p.weight; if (r <= 0) { e = p; break; } }
+    out.push({ type: e.type, lvl });
+  }
+  if (node.type === 'boss') {
+    const b = bossType(act, node.boss);
+    out.push({ type: b, lvl, boss: true, name: ENEMY_DEFS[b].name });
+  } else {
+    // los niveles normales también tienen un cabecilla
+    out.push({ type: CABECILLA, lvl, boss: true, name: 'Cabecilla' });
+  }
+  return out;
+}
+
+// ---------- Recompensas ----------
+function rollReward(type, layer, act, rng) {
+  const t = layer + (act - 1) * CAMPAIGN.layers;
+  const mult = type === 'elite' ? 2 : type === 'boss' ? 3 : 1;
+  if (type === 'boss') return { chest: t >= 10 ? 'oro' : 'plata', coins: (40 + t * 10) * mult, keys: 2 + Math.floor(t / 4) };
+  const kinds = ['coins', 'coins', 'keys', 'keys', 'potions', 'cards', 'chest'];
+  const k = kinds[Math.floor(rng() * kinds.length)];
+  const chars = Object.keys(TYPES);
+  switch (k) {
+    case 'coins':   return { coins: (30 + t * 10) * mult };
+    case 'keys':    return { keys: (1 + Math.floor(t / 4)) * mult };
+    case 'potions': return { potions: (5 + t) * mult };
+    case 'cards':   return { cards: { type: chars[Math.floor(rng() * chars.length)], n: (4 + t * 2) * mult } };
+    default:        return { chest: type === 'elite' || t >= 10 ? 'plata' : 'madera' };
+  }
+}
+function rewardText(r) {
+  const p = [];
+  if (r.coins) p.push(`${r.coins} 🪙`);
+  if (r.keys) p.push(`${r.keys} 🔑`);
+  if (r.potions) p.push(`${r.potions} 🧪`);
+  if (r.cards) p.push(`${r.cards.n} 🃏 ${TYPES[r.cards.type].name}`);
+  if (r.chest) p.push(`🧰 ${ECON.chests[r.chest].name}`);
+  return p.join(' · ');
+}
+function rewardIcon(r) {                // nombre del icono (assets/ui)
+  if (r.chest) return 'cofre_' + r.chest;
+  if (r.cards) return 'carta';
+  if (r.potions) return 'pocion';
+  if (r.keys) return 'llave';
+  return 'moneda';
+}
+
+// ---------- Generación del mapa de campaña ----------
+/** Mismo seed y acto → mismo mapa de campaña. */
+function generateCampaign(seed, act) {
+  const rng = mulberry32(seed * 31 + act * 1009);
+  const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const layers = [];
+  for (let L = 1; L <= CAMPAIGN.layers; L++) {
+    const bossIdx = CAMPAIGN.bossLayers[L];
+    const isBoss = bossIdx !== undefined;
+    // justo después de un jefe y al empezar hay un único nivel
+    const n = isBoss || L === 1 || CAMPAIGN.bossLayers[L - 1] !== undefined ? 1 : ri(...CAMPAIGN.nodesPerLayer);
+    const nodes = [];
+    for (let j = 0; j < n; j++) {
+      const type = isBoss ? 'boss' : (L > 2 && rng() < CAMPAIGN.eliteChance ? 'elite' : 'raid');
+      const node = { id: `${L}-${j}`, layer: L, idx: j, type, boss: bossIdx, mapSeed: ri(1, 999999), next: [],
+        y: n === 1 ? 0.5 : (j + 0.5) / n + (rng() - 0.5) * 0.12 / n };
+      node.reward = rollReward(type, L, act, rng);
+      node.enemies = nodeEnemies(node, act, rng);
+      node.diff = nodeDifficulty(L, act, type);
+      nodes.push(node);
+    }
+    layers.push(nodes);
+  }
+  // Conexiones sin cruces: cada nivel conecta con los proporcionalmente cercanos del siguiente
+  for (let L = 0; L < layers.length - 1; L++) {
+    const A = layers[L], B = layers[L + 1];
+    const edges = [];
+    const crosses = (a, b) => edges.some(([x, y]) => (x < a && y > b) || (x > a && y < b));
+    A.forEach((node, j) => {
+      const t = A.length === 1 ? (B.length - 1) / 2 : j * (B.length - 1) / (A.length - 1);
+      const cand = new Set([Math.floor(t), Math.ceil(t)]);
+      if (rng() < 0.35) cand.add(clamp(Math.round(t) + (rng() < 0.5 ? -1 : 1), 0, B.length - 1));
+      [...cand].sort((a, b) => a - b).forEach(k => { if (!crosses(j, k)) edges.push([j, k]); });
+    });
+    // todos los niveles deben tener al menos una entrada
+    B.forEach((_, k) => {
+      if (edges.some(e => e[1] === k)) return;
+      const j = A.length === 1 ? 0 : Math.round(k * (A.length - 1) / Math.max(1, B.length - 1));
+      edges.push([j, k]);
+    });
+    edges.forEach(([j, k]) => { if (!A[j].next.includes(B[k].id)) A[j].next.push(B[k].id); });
+  }
+  const byId = {};
+  layers.flat().forEach(n => byId[n.id] = n);
+  return { seed, act, layers, byId };
+}
+
+// =========================================================
+//  Estado y pantalla de campaña
+// =========================================================
+let CAMP = null;              // mapa de campaña generado del acto actual
+function ensureCampaign() {
+  if (!P.campaign) P.campaign = { seed: randInt(1, 999999), act: 1, done: [], at: null };
+  if (!CAMP || CAMP.seed !== P.campaign.seed || CAMP.act !== P.campaign.act) CAMP = generateCampaign(P.campaign.seed, P.campaign.act);
+  return CAMP;
+}
+function availableNodes() {
+  const c = ensureCampaign(), st = P.campaign;
+  if (!st.at) return c.layers[0].map(n => n.id);
+  return c.byId[st.at].next;
+}
+const campRaid = () => S.raids.find(r => r.campaign);
+
+function renderCampaign() {
+  const c = ensureCampaign(), st = P.campaign;
+  const avail = new Set(availableNodes());
+  const done = new Set(st.done);
+  const padX = 50, H = 520, padY = 50;
+  const avail_w = Math.max(600, $('campMap').clientWidth - 24);      // ajustar al ancho disponible
+  const colW = clamp((avail_w - padX * 2) / (c.layers.length - 1), 80, 140);
+  const W = padX * 2 + colW * (c.layers.length - 1);
+  const pos = n => ({ x: padX + (n.layer - 1) * colW, y: padY + n.y * (H - padY * 2) });
+  // caminos
+  let lines = '';
+  c.layers.flat().forEach(n => n.next.forEach(id => {
+    const m = c.byId[id], a = pos(n), b = pos(m);
+    const walked = done.has(n.id) && done.has(m.id) && st.done.indexOf(m.id) === st.done.indexOf(n.id) + 1;
+    const open = (st.at === n.id || (!st.at && false)) && avail.has(m.id);
+    lines += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="cl ${walked ? 'walked' : open ? 'open' : ''}"/>`;
+  }));
+  // niveles
+  let nodes = '';
+  c.layers.flat().forEach(n => {
+    const p = pos(n), cls = done.has(n.id) ? 'done' : avail.has(n.id) ? 'avail' : 'locked';
+    const r = n.type === 'boss' ? 30 : n.type === 'elite' ? 24 : 21;
+    nodes += `<g class="cn ${cls} ${n.type} ${S.campSel === n.id ? 'sel' : ''} ${S.justDone === n.id ? 'just-done' : ''}" data-node="${n.id}" transform="translate(${p.x},${p.y})"><g class="cn-in">
+      <circle r="${r}"/><image class="ci-img" href="${UI_DIR}${done.has(n.id) ? 'nodo_hecho' : NODE_TYPES[n.type].img}.png" x="${-r * 0.8}" y="${-r * 0.8}" width="${r * 1.6}" height="${r * 1.6}"/>
+      <image class="cr-img" href="${UI_DIR}${rewardIcon(n.reward)}.png" x="-12" y="${r + 2}" width="24" height="24"/>
+      <text class="cnum" y="${-r - 6}">${n.layer}</text></g></g>`;
+  });
+  $('campMap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lines}${nodes}</svg>`;
+  $('campTitle').textContent = `Campaña · Acto ${st.act}`;
+  if (S.justDone) {                    // celebrar el nivel recién superado
+    const g = $('campMap').querySelector(`[data-node="${S.justDone}"]`);
+    S.justDone = null;
+    if (g) setTimeout(() => { Juice.burstEl(g, { n: 40, shape: 'star', speed: 380, size: 8 }); Juice.sfx('buff'); }, 250);
+  }
+  $('campProgress').textContent = `${st.done.length}/${c.layers.length} niveles superados · seed ${st.seed}`;
+  renderCampNode();
+}
+
+function renderCampNode() {
+  const c = ensureCampaign(), id = S.campSel || availableNodes()[0];
+  const n = c.byId[id];
+  if (!n) { $('campNode').innerHTML = ''; return; }
+  S.campSel = n.id;
+  const st = P.campaign, avail = availableNodes().includes(n.id), done = st.done.includes(n.id);
+  const map = generateMap(n.mapSeed);
+  const counts = {};
+  n.enemies.forEach(e => {
+    const name = e.boss ? `👑 ${e.name}${e.name === 'Cabecilla' ? ` (${ENEMY_DEFS[e.type].name})` : ''}` : ENEMY_DEFS[e.type].name;
+    (counts[name] ||= { n: 0, type: e.type }).n++; });
+  const active = campRaid();
+  $('campNode').innerHTML = `
+    <h3>${NODE_TYPES[n.type].icon} Nivel ${n.layer} · ${NODE_TYPES[n.type].name}</h3>
+    <canvas id="campPreview" width="320" height="180"></canvas>
+    <div class="muted small">🗺 ${map.biomeName} · seed ${map.seed}</div>
+    <div class="muted small">${map.features.map(esc).join(' · ')}</div>
+    <h4>Enemigos (nv.${n.diff.lvl})</h4>
+    <ul class="enemy-list">${Object.entries(counts).map(([k, v]) => `<li>${portrait(v.type, 32)} ${v.n} × ${esc(k)}</li>`).join('')}</ul>
+    <h4>Recompensa</h4><div class="reward-box">${rewardText(n.reward)}</div>
+    ${done ? '<div class="gold">✔ Superado</div>'
+      : active ? `<button class="btn primary" data-go-camp-raid>Volver a la raid en curso</button>`
+      : `<button class="btn primary" data-start-node="${n.id}" ${avail ? '' : 'disabled'}>${avail ? '⚔ Empezar raid' : '🔒 Bloqueado'}</button>`}`;
+  const pc = $('campPreview').getContext('2d'); pc.imageSmoothingEnabled = false;
+  pc.drawImage(map.canvas, 0, 0, 320, 180);
+  pc.save(); pc.scale(0.25, 0.25); drawZones(pc, map); [...map.solids].sort((a, b) => a.base - b.base).forEach(s => drawSolid(pc, s)); pc.restore();
+}
+
+$('campMap').addEventListener('click', e => {
+  const g = e.target.closest('[data-node]'); if (!g) return;
+  S.campSel = g.dataset.node; renderCampaign();
+});
+$('campNode').addEventListener('click', e => {
+  if (e.target.closest('[data-go-camp-raid]')) { const r = campRaid(); if (r) openRaid(r.id); return; }
+  const b = e.target.closest('[data-start-node]'); if (b) startCampaignNode(b.dataset.startNode);
+});
+$('campReset').onclick = () => {
+  if (campRaid()) { toast('Termina o abandona la raid en curso primero.', 'err'); return; }
+  if (!confirm('¿Empezar una campaña nueva? Perderás el progreso del acto actual.')) return;
+  P.campaign = null; S.campSel = null; persist(); renderCampaign();
+};
+
+function startCampaignNode(id) {
+  const c = ensureCampaign(), n = c.byId[id];
+  if (!availableNodes().includes(id) || campRaid()) return;
+  const r = new Raid({ id: 'camp', captain: P.name, difficulty: n.diff.lvl, maxPlayers: 12,
+    campaign: { node: id, act: P.campaign.act, mapSeed: n.mapSeed, enemies: n.enemies, npc: [3, 7],
+      title: `Nivel ${n.layer} · ${NODE_TYPES[n.type].name}` } });
+  r.timer = CAMPAIGN.prepTime;
+  r.onEnd = onRaidEnd;
+  S.raids.push(r);
+  openRaid(r.id);
+}
+
+function onCampaignEnd(r, win) {
+  const st = P.campaign, c = ensureCampaign(), n = c.byId[r.campaign.node];
+  if (!win) { toast(`💀 Derrota en el nivel ${n.layer}. Puedes reintentarlo desde el mapa.`, 'err'); return; }
+  st.done.push(n.id); st.at = n.id;
+  P.stats.raids++; P.stats.wins++;
+  const rw = n.reward, items = [];
+  if (rw.coins) { P.coins += rw.coins; items.push(`+${rw.coins} 🪙`); }
+  if (rw.keys) { P.keys += rw.keys; items.push(`+${rw.keys} 🔑`); }
+  if (rw.potions) { P.potions += rw.potions; items.push(`+${rw.potions} 🧪`); }
+  if (rw.cards) { P.chars[rw.cards.type].cards += rw.cards.n; items.push(`+${rw.cards.n} cartas de ${TYPES[rw.cards.type].name}`); }
+  const t = toast(`<b>🏆 ¡Nivel ${n.layer} superado!</b><br>${items.join(' · ')}`, 'win');
+  flyRewards(t, { coins: rw.coins || 0, keys: rw.keys || 0, potions: rw.potions || 0 });
+  persist();
+  S.justDone = n.id;
+  if (rw.chest) S.pendingChest = rw.chest;          // se abre al volver al mapa
+  if (n.layer === CAMPAIGN.layers) {
+    toast(`<b>🎉 ¡Acto ${st.act} completado!</b> Empieza el acto ${st.act + 1}, más difícil.`, 'win');
+    S.actDone = st.act;
+    P.campaign = { seed: randInt(1, 999999), act: st.act + 1, done: [], at: null };
+    S.campSel = null; persist();
+  }
+}
+
+function leaveCampaignRaid() {
+  S.raids = S.raids.filter(r => !r.campaign);
+  S.current = null;
+  go('campana');
+  if (S.actDone) { Juice.banner(`¡Acto ${S.actDone} completado!`, `Empieza el acto ${S.actDone + 1}`, 'gold', ico('trofeo', 128)); Juice.confetti(140); Juice.sfx('levelUp'); S.actDone = null; }
+  if (S.pendingChest) { const k = S.pendingChest; S.pendingChest = null; openChest(k, true); }
+}

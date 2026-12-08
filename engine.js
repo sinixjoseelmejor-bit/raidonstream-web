@@ -1,0 +1,1156 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — motor de batalla (una instancia por raid)
+   ========================================================= */
+
+const W = 1280, H = 720;
+const FRAME = 32;               // tamaño de cada frame de las hojas de sprites
+// Tamaño del tablero: 1 = diseño original (casilla de 40 px, personajes a ×2 = 64 px de alto).
+// 0.5 = casillas de 20 px y personajes a ×1 (32 px, el tamaño real del sprite). Las stats no cambian:
+// alcance y velocidad van en casillas; todo lo que se mide en píxeles se multiplica por SIZE.
+const SIZE = 0.5;
+const UI_K = 0.35 + SIZE * 0.65;  // barras, textos y flechas encogen menos que las unidades para seguir siendo legibles
+const TILE = 40 * SIZE;         // 1 casilla
+const MOVE_PX = 55 * SIZE;      // px/s para velocidad de movimiento 1 (= 1,4 casillas/s)
+const MAX_LEVEL = 30;
+const EPIC_SCALE = 1.5;         // las unidades épicas se dibujan un 50% más grandes (pero ocupan el mismo sitio)
+const PREP_TIME = 45;           // preparación de una raid de campaña (s)
+// Raids de streamer (online): el streamer coloca 1 unidad «Capitán»; cada viewer coloca 2 al entrar
+// y luego gana 1 más cada 5 min (contados desde su primera unidad). La batalla empieza sola a los 30 min,
+// o antes si el streamer la lanza (puede hacerlo a partir del minuto 5).
+const PREP_ONLINE = 30 * 60;
+const LAUNCH_MIN = 5 * 60;
+const VIEWER_FIRST = 2;
+const VIEWER_EVERY = 5 * 60;
+const BATTLE_TIME = 120;        // duración máxima de la batalla
+const RESULT_TIME = 10;         // segundos mostrando el resultado antes de la siguiente raid
+
+const ANIM = { idle: { cols: 4, fps: 5 }, walk: { cols: 6, fps: 10 }, attack: { cols: 6, fps: 12 } };
+const ROW = { down: 0, right: 1, up: 2, left: 3 };
+// Los pies de los sprites están en la fila 22 de cada frame de 32 px (la fila 23 es el borde inferior).
+const SPRITE_FOOT = 23 / FRAME, SPRITE_HEAD = 4 / FRAME;
+// Zonas de despliegue según la dirección del ataque (la elige la seed del mapa).
+// dir = sentido aliado → enemigo; face = hacia dónde miran los aliados al empezar.
+const ORIENTS = {
+  E: { name: 'Oeste → Este', dir: { x: 1, y: 0 },  face: 'right', ally: { x: 70,  y: 110, w: 330, h: 500 }, enemy: { x: 860, y: 130, w: 300, h: 460 } },
+  W: { name: 'Este → Oeste', dir: { x: -1, y: 0 }, face: 'left',  ally: { x: 880, y: 110, w: 330, h: 500 }, enemy: { x: 120, y: 130, w: 300, h: 460 } },
+  S: { name: 'Norte → Sur',  dir: { x: 0, y: 1 },  face: 'down',  ally: { x: 330, y: 66,  w: 620, h: 170 }, enemy: { x: 360, y: 488, w: 560, h: 186 } },
+  N: { name: 'Sur → Norte',  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
+};
+const OPPOSITE = { right: 'left', left: 'right', up: 'down', down: 'up' };
+const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450 };   // px/s (× SIZE)
+
+// Atributos base (vida y daño por nivel están en stats.js)
+const TYPES = {
+  caballero: { name: 'Caballero', desc: 'Tanque', role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], defVsRanged: [0, 0.2, 0.3, 0.4, 0.5],
+    ability: 'Defensa extra contra ataques a distancia' },
+  guerrero:  { name: 'Guerrero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    priority: ['armored'], bonusVs: { armored: [0.3, 0.5, 0.7, 0.85, 1.0] },
+    ability: 'Daño extra contra blindados' },
+  arquero:   { name: 'Arquero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 7, targetRange: 7,
+    priority: ['armored', 'melee', 'ranged'], bonusVs: { melee: [0.3, 0.5, 0.7, 0.85, 1.0] }, ranged: true,
+    ability: 'Daño extra contra cuerpo a cuerpo' },
+  // ---- personajes nuevos: stats y mecánicas del Excel de unidades (v2); los textos son propios ----
+  // targetRange = rango de detección del Excel (casillas en las que busca su objetivo preferido)
+  ladron:     { name: 'Ladrón', desc: 'Asesino', role: 'assassin', atkSpeed: 1, moveSpeed: 2.5, range: 1, targetRange: 75,
+    priority: ['ranged', 'support'], evadeRanged: [0.5, 0.6, 0.7, 0.8, 0.9],
+    ability: 'Esquiva el 50–90% del daño a distancia',
+    info: 'Corre dos veces y media más que el resto: cruza el campo para cazar primero a las unidades a distancia y después a las de apoyo.' },
+  sanador:    { name: 'Sanadora', desc: 'Apoyo', role: 'support', atkSpeed: 0.2, moveSpeed: 1.3, range: 3, targetRange: 30,
+    priority: ['armored', 'melee', 'ranged', 'support'], heal: true, healRadius: 2, ranged: true, projectile: 'heal',
+    ability: 'Cura al aliado herido y a los que tiene a 2 casillas',
+    info: 'Lanza un hechizo sobre un aliado herido (primero blindados, luego cuerpo a cuerpo, a distancia y apoyo). Su «daño» es lo que cura.' },
+  abanderado: { name: 'Abanderado', desc: 'Apoyo', role: 'support', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 8,
+    priority: ['melee', 'ranged', 'armored'], boost: { r: 2, dur: 3, pct: [[0.3, 0.5, 0.7, 0.8, 1.0], [0.5, 0.7, 0.8, 1.0, 1.2]] },
+    ranged: true, projectile: 'spark',
+    barLift: 4,                  // la bandera sobresale por encima de la cabeza: barra y nombre más arriba (px del sprite)
+    ability: 'Hechizo de +30–100% de daño (épico/capitán: 50–120%) durante 3 s',
+    info: 'Lanza su hechizo al aliado que más daño hace; le afecta a él y a los que tiene a 2 casillas. Si ya no quedan aliados que ataquen, desenvaina y lucha cuerpo a cuerpo.' },
+  lancero:    { name: 'Lancero', desc: 'Cuerpo a cuerpo', role: 'melee', atkSpeed: 0.5, moveSpeed: 1, range: 1.8, targetRange: 4,
+    priority: ['melee'], bonusVs: { armored: [0.3, 0.5, 0.7, 0.85, 1.0] },
+    ability: 'Daño extra contra blindados',
+    info: 'Su lanza larga le deja golpear desde casi dos casillas. Busca primero a los enemigos cuerpo a cuerpo.' },
+  bombardero: { name: 'Bombardero', desc: 'A distancia', role: 'ranged', atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 4,
+    priority: ['armored', 'melee', 'ranged'], ranged: true, projectile: 'bomb', splash: 2, bonusVs: { melee: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: 'Bombas que dañan a todos a 2 casillas · extra contra cuerpo a cuerpo',
+    info: 'Su bomba nunca falla y explota al llegar: daña al objetivo y a todos los enemigos que tiene alrededor. Gana mucho como épica.' },
+  mago:       { name: 'Mago', desc: 'A distancia', role: 'ranged', atkSpeed: 0.33, moveSpeed: 1, range: 6, targetRange: 6,
+    priority: ['armored', 'melee', 'ranged', 'support'], ranged: true, projectile: 'fireball',
+    burn: { dps: [2, 3, 4, 5, 6], epicPlus: 2, dur: 5, r: 0.8 },
+    ability: 'Bolas de fuego que queman al objetivo y el suelo durante 5 s',
+    info: 'Donde cae la bola de fuego el suelo arde 5 s: el objetivo y los enemigos que pisen el fuego pierden 2–6 PV por segundo (+2 si es épico o capitán).' },
+};
+for (const t in TYPES) TYPES[t].rarity = UNIT_STATS[t].rarity;
+const RARITY = { Common: { name: 'Común', color: '#b8b8b8', weight: 4 }, Uncommon: { name: 'Poco común', color: '#6fd06f', weight: 3 },
+  Rare: { name: 'Rara', color: '#5aa8ff', weight: 2 }, Mythic: { name: 'Mítica', color: '#c77dff', weight: 1.5 },
+  Legendary: { name: 'Legendaria', color: '#ffb347', weight: 1 } };
+const CAMPAIGN_SQUAD = 3;        // personajes que colocas en un nivel de campaña (uno de cada)
+// Personaje al azar para un NPC: los más raros salen menos
+function randomType() {
+  const ks = Object.keys(TYPES), tot = ks.reduce((a, k) => a + RARITY[TYPES[k].rarity].weight, 0);
+  let r = Math.random() * tot;
+  for (const k of ks) { r -= RARITY[TYPES[k].rarity].weight; if (r <= 0) return k; }
+  return ks[0];
+}
+// Atributos de cualquier unidad: personaje del jugador o enemigo de campaña (enemies.js)
+const unitDef = t => TYPES[t] || ENEMY_DEFS[t];
+
+// Nivel de la habilidad: nv.1-4, 5-9, 10-14, 15-19, 20+
+const abilityTier = lvl => lvl >= 20 ? 4 : lvl >= 15 ? 3 : lvl >= 10 ? 2 : lvl >= 5 ? 1 : 0;
+
+// Especializaciones de nivel 20: [normal, capitán/épica]
+const SPECS = {
+  caballero: {
+    rompedor: { name: 'Rompedor', desc: '+20% daño a blindados', vs: { armored: [0.2, 0.6] } },
+    pesado:   { name: 'Pesado',   desc: '+20% defensa, -10% daño', def: [0.2, 0.2], dmgMul: [0.9, 0.8] },
+    martir:   { name: 'Mártir',   desc: 'Al morir cura 30 PV a aliados cercanos', deathHeal: [[30, 3], [60, 4]] },
+  },
+  guerrero: {
+    furioso:   { name: 'Furioso',   desc: '+30% daño a cuerpo a cuerpo', vs: { melee: [0.3, 0.6] } },
+    arenga:    { name: 'Arenga',    desc: '+20% daño a aliados cercanos cada 5 s', rally: [0.2, 0.4] },
+    vengativo: { name: 'Vengativo', desc: 'Al morir daña a los enemigos cercanos', deathBlast: true },
+  },
+  arquero: {
+    certero:  { name: 'Certero',       desc: '+20% daño a unidades a distancia', vs: { ranged: [0.2, 0.5] } },
+    largo:    { name: 'Largo alcance', desc: '+1 de alcance', extraRange: [1, 4] },
+    clavador: { name: 'Clavador',      desc: 'Ralentiza al objetivo un 30%', slow: [0.3, 0.75] },
+  },
+  ladron: {
+    verdugo:    { name: 'Verdugo',    desc: '+20% (60%) daño a cuerpo a cuerpo', vs: { melee: [0.2, 0.6] } },
+    distractor: { name: 'Distractor', desc: 'Cada 5 s, aliados a 2 casillas: +30% (60%) defensa a distancia', rangedDefAura: [0.3, 0.6] },
+    veloz:      { name: 'Veloz',      desc: '+15% (40%) velocidad', speedMul: [0.15, 0.4] },
+  },
+  sanador: {
+    amplia:      { name: 'Amplia',      desc: 'Cura en un radio de 3 (5) casillas', healRadius: [3, 5] },
+    vigorizante: { name: 'Vigorizante', desc: 'Los curados ganan +15% (30%) defensa 5 s', defBuff: [0.15, 0.3] },
+    maldita:     { name: 'Maldita',     desc: 'Su hechizo también hace 15 (30) de daño a los enemigos de la zona', hexDmg: [15, 30] },
+  },
+  abanderado: {
+    maldito:    { name: 'Maldito',    desc: 'Al morir hace 20 (40) de daño a los enemigos cercanos', deathExplode: [[20, 2], [40, 2]] },
+    poderoso:   { name: 'Poderoso',   desc: 'Su hechizo alcanza 4 (5) casillas', boostRadius: [4, 5] },
+    amenazante: { name: 'Amenazante', desc: 'Además, -15% (45%) de daño a los enemigos de la zona', weaken: [0.15, 0.45] },
+  },
+  lancero: {
+    perforador: { name: 'Perforador', desc: 'Tras 2 bajas, un golpe de ×10 daño', killBurst: [10, 10] },
+    arrojadizo: { name: 'Arrojadizo', desc: 'Lanza su arma: pasa a ser a distancia (alcance 3)', throwRange: [3, 3] },
+  },
+  bombardero: {
+    lejano:     { name: 'Lejano',     desc: 'Alcance 4 (6)', rangeSet: [4, 6] },
+    rompefilas: { name: 'Rompefilas', desc: '+30% (60%) daño a unidades a distancia', vs: { ranged: [0.3, 0.6] } },
+    volatil:    { name: 'Volátil',    desc: 'Al morir explota: 40 (60) de daño a 2 (4) casillas', deathExplode: [[40, 2], [60, 4]] },
+  },
+  mago: {
+    brasas:      { name: 'Brasas',      desc: 'El fuego dura el doble', burnMul: [2, 2] },
+    lejano:      { name: 'Lejano',      desc: '+2 (+3) de alcance', extraRange: [2, 3] },
+    purificador: { name: 'Purificador', desc: '×3 (×4) daño a no muertos', undeadMul: [3, 4] },
+  },
+};
+
+// ---------- Utilidades ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mmss = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function fmt(n) { return n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)); }
+function pad(r, p) { return { x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p }; }
+
+// ---------- Sprites ----------
+const sprites = {};
+function loadImg(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i);
+    i.onerror = () => rej(new Error('No se pudo cargar ' + src)); i.src = src; });
+}
+function tint(img, color, alpha) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = 'source-atop'; x.globalAlpha = alpha; x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height); return c;
+}
+async function loadSprites() {
+  for (const t in TYPES) {
+    sprites[t] = {};
+    for (const a in ANIM) {
+      const img = await loadImg(`personajes/${t}/${t}_${a}.png`);
+      // la épica conserva sus colores: se distingue por el tamaño (EPIC_SCALE) y por el ✦ de su nombre
+      sprites[t][a] = { ally: img, enemy: tint(img, '#b01830', 0.45), flash: tint(img, '#ffffff', 0.8), epic: img };
+    }
+  }
+  // enemigos de campaña: sus hojas en personajes/enemigos/<id>/ (generadas con tools/gen_enemies.py).
+  // Si falta alguna, se usa la hoja de un personaje teñida (`sprite` + `tint` en enemies.js).
+  await Promise.all(Object.keys(ENEMY_DEFS).map(async k => {
+    const d = ENEMY_DEFS[k]; sprites[k] = {};
+    for (const a in ANIM) {
+      let img;
+      try { img = await loadImg(`personajes/enemigos/${k}/${k}_${a}.png`); }
+      catch { img = tint(sprites[d.sprite][a].ally, d.tint, d.alpha); }
+      sprites[k][a] = { enemy: img, ally: img, flash: tint(img, '#ffffff', 0.8) };
+    }
+  }));
+}
+
+// =========================================================
+//  Raid
+// =========================================================
+let uid = 0;
+class Raid {
+  /**
+   * @param {object} o  { id, captain, difficulty, maxPlayers, captainType }
+   * Eventos (asignar desde fuera): onEnd(raid, win), onLog(raid, text)
+   */
+  constructor(o) {
+    Object.assign(this, { id: o.id, captain: o.captain, difficulty: o.difficulty, maxPlayers: o.maxPlayers,
+      captainType: o.captainType || pick(Object.keys(TYPES)) });
+    // Raid de campaña: mapa y enemigos fijos, no se repite, el jugador es el capitán
+    this.campaign = o.campaign || null;          // { node, mapSeed, enemies: [{ type, lvl, boss }], npc: [min, max] }
+    this.round = 0;
+    this.onEnd = null; this.onLog = null;
+    this.startPrep();
+  }
+
+  // jugadores distintos (streamer incluido) y viewers distintos (sin el streamer)
+  get playerCount() { return new Set(this.roster.map(u => u.owner)).size; }
+  get viewerCount() { return new Set(this.roster.filter(u => !u.captain).map(u => u.owner)).size; }
+  get prepElapsed() { return this.prepTotal - this.timer; }
+  get canLaunch() { return this.phase === 'prep' && (this.campaign || this.prepElapsed >= LAUNCH_MIN); }
+
+  // ---------- Cupo de unidades de un viewer ----------
+  unitsOf(owner) { return this.roster.filter(u => u.owner === owner && !u.captain).length; }
+  /** Unidades que `owner` puede tener colocadas en el instante `at` (segundos de preparación). */
+  unitQuota(owner, at = this.prepElapsed) {
+    const f = this.firstAt[owner];
+    return f == null ? VIEWER_FIRST : VIEWER_FIRST + Math.floor(Math.max(0, at - f) / VIEWER_EVERY);
+  }
+  /** Segundos hasta que `owner` gane otra unidad (0 si aún no ha colocado ninguna). */
+  nextUnitIn(owner) {
+    const f = this.firstAt[owner]; if (f == null) return 0;
+    const k = Math.floor((this.prepElapsed - f) / VIEWER_EVERY) + 1;
+    return f + k * VIEWER_EVERY - this.prepElapsed;
+  }
+  /** ¿Puede `owner` colocar otra unidad ahora mismo? */
+  canPlaceMore(owner) {
+    if (this.phase !== 'prep') return false;
+    const n = this.unitsOf(owner);
+    return n < this.unitQuota(owner) && (n > 0 || this.viewerCount < this.maxPlayers);
+  }
+
+  startPrep() {
+    this.round++;
+    this.mapSeed = this.campaign ? this.campaign.mapSeed : randInt(1, 999999);   // seed de mapa nueva en cada raid
+    this.map = generateMap(this.mapSeed);
+    this.fields = {}; this.fieldT = 0;
+    this.units = []; this.roster = []; this.projectiles = []; this.floaters = []; this.particles = []; this.rings = []; this.fires = []; this.corpses = [];
+    this.time = 0; this.shake = 0; this.result = null;
+    this.freeze = 0; this.punch = null; this.bannerT = 99; this.resultT = 0; this.confetti = []; this.lastTick = null; this.bossHitT = 0;
+    this.prepTotal = this.campaign ? PREP_TIME : PREP_ONLINE;
+    this.phase = 'prep'; this.timer = this.prepTotal;
+    this.firstAt = {};                           // viewer -> segundo de preparación en que colocó su primera unidad
+    if (this.campaign) {
+      // NPC que se unirán durante la preparación (1 unidad cada uno)
+      const npcCount = randInt(...this.campaign.npc);
+      this.npcQueue = Array.from({ length: npcCount }, () => rand(2, this.prepTotal - 3)).sort((a, b) => a - b);
+    } else {
+      // el streamer (NPC) lanza la raid en algún momento entre el minuto 5 y el 30, más a menudo pronto
+      this.launchAt = LAUNCH_MIN + (PREP_ONLINE - LAUNCH_MIN) * Math.random() ** 2;
+      // viewers NPC: la mayoría entra al principio; colocan 2 unidades y después las que van ganando, con algo de retraso
+      const n = randInt(Math.floor(this.maxPlayers * 0.4), this.maxPlayers - 2);
+      this.npcs = Array.from({ length: n }, () => {
+        const joinAt = Math.random() ** 1.6 * Math.max(10, this.launchAt - 15);
+        return { name: null, joinAt, nextAt: joinAt, gone: false };
+      });
+    }
+
+    const d = this.difficulty;
+    const lvl = clamp(d, 1, MAX_LEVEL);
+    const Z = this.map.enemyZone, dir = this.map.dir;
+    const zc = { x: Z.x + Z.w / 2, y: Z.y + Z.h / 2 }, half = dir.x ? Z.w / 2 : Z.h / 2;
+    const plan = this.campaign ? this.campaign.enemies
+      : [...Array.from({ length: 3 + d * 2 }, () => ({ type: pick(['guerrero', 'guerrero', 'caballero', 'arquero', 'lancero', 'ladron', 'bombardero']), lvl })),
+         { type: 'guerrero', lvl, boss: true, name: 'Jefe' }];
+    for (const e of plan) {
+      let x, y;
+      // el jefe, al fondo del campamento; los de a distancia, un poco más atrás que el resto
+      // (en los mapas norte-sur, menos al fondo: el sprite del jefe es alto y no debe quedar bajo el HUD)
+      if (e.boss) { const back = dir.x ? half - 40 : half - 90; x = zc.x + dir.x * back; y = zc.y + dir.y * back + (dir.x ? 20 : 0); }
+      else for (let k = 0; k < 30; k++) {
+        const back = unitDef(e.type).ranged ? TILE : 0;
+        x = clamp(rand(Z.x + 30, Z.x + Z.w - 30) + dir.x * back, Z.x + 10, Z.x + Z.w - 10);
+        y = clamp(rand(Z.y + 30, Z.y + Z.h - 10) + dir.y * back, Z.y + 20, Z.y + Z.h - 6);
+        if (!this.map.blocked(x, y)) break;
+      }
+      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || 'Jefe') : null, e.lvl, { boss: !!e.boss }));
+    }
+    // unidad del capitán (en campaña el capitán eres tú y colocas tus unidades)
+    if (!this.campaign) this.addUnit({ owner: this.captain, type: this.captainType, level: clamp(d + 2, 1, MAX_LEVEL), captain: true });
+  }
+
+  sfx(name) { if (Juice.isVisible(this)) Juice.sfx(name); }
+  addShake(v) { this.shake = Math.max(this.shake, v); }
+
+  makeUnit(type, team, x, y, owner, lvl, opts = {}) {
+    const b = unitDef(type), st = UNIT_STATS[type];
+    lvl = clamp(lvl, 1, MAX_LEVEL);
+    const boss = !!opts.boss, captain = !!(opts.captain || boss), epic = !!opts.epic;
+    const spec = opts.spec && lvl >= 20 && SPECS[type] ? SPECS[type][opts.spec] : null;
+    const si = captain || epic ? 1 : 0;
+    let hp, dmg;
+    if (!st) {
+      // enemigo de campaña: tablas propias. Un enemigo normal hecho cabecilla: ×4 PV y ×1,5 daño
+      hp = b.hpTable[lvl - 1]; dmg = b.dmgTable[lvl - 1];
+      if (boss && !b.boss) { hp *= 4; dmg *= 1.5; }
+    } else {
+      hp = (captain ? st.captainHp : epic ? st.epicHp : st.viewerHp)[lvl - 1];
+      dmg = (captain ? st.captainDmg : epic ? st.epicDmg : st.viewerDmg)[lvl - 1];
+    }
+    if (spec && spec.dmgMul) dmg *= spec.dmgMul[si];
+    let baseRange = epic ? st.epicRange : b.range;
+    if (spec && spec.rangeSet) baseRange = spec.rangeSet[si];
+    if (spec && spec.throwRange) baseRange = spec.throwRange[si];        // Lancero arrojadizo: pasa a distancia
+    const extra = spec && spec.extraRange ? spec.extraRange[si] : 0;
+    const thrower = !!(spec && spec.throwRange);
+    const u = {
+      id: uid++, type, team, x, y, owner, lvl, boss, captain, epic, spec, si, player: !!opts.player,
+      role: thrower ? 'ranged' : b.role, maxHp: hp, atk: dmg, baseAtk: dmg,
+      range: (baseRange + extra) * TILE + 4 * SIZE, targetRange: (b.targetRange + extra) * TILE,
+      speed: b.moveSpeed * MOVE_PX * (boss && !b.boss ? 0.8 : 1) * (1 + (spec && spec.speedMul ? spec.speedMul[si] : 0)),
+      cd: 1 / b.atkSpeed, ranged: !!b.ranged || thrower, tier: abilityTier(lvl),
+      dir: team === 'ally' ? this.map.face : OPPOSITE[this.map.face], state: 'idle', animT: Math.random(), cdT: Math.random() * 0.6,
+      hit: false, target: null, dead: false, deadT: 0, dmg: 0, healed: 0, kills: 0, flash: 0, burstUsed: false, blade: false,
+      defUntil: 0, defPct: 0, rdefUntil: 0, rdefPct: 0, weakUntil: 0, weakPct: 0, burnUntil: 0, burnDps: 0, burnFrom: null, burnAcc: 0,
+      slowUntil: 0, slowPct: 0, rallyUntil: 0, rallyPct: 0, rallyT: 0,
+      body: (b.scale || (boss ? 3.2 : captain ? 2.3 : 2)) * SIZE,   // tamaño que ocupa en el tablero (separación)
+    };
+    u.scale = u.body * (epic && !captain ? EPIC_SCALE : 1);         // tamaño con el que se dibuja
+    u.hp = u.maxHp;
+    return u;
+  }
+
+  /** Añade una unidad aliada. Devuelve un mensaje de error o null. */
+  addUnit({ owner, type, level, x, y, epic = false, spec = null, captain = false, player = false }) {
+    if (this.phase !== 'prep') return 'Solo puedes colocar unidades durante la preparación.';
+    // Stats: normales por defecto; épicas solo si el viewer paga pociones; Capitán solo para la única unidad del streamer.
+    if (this.campaign && player) {      // campaña: tú eres el streamer. 1 Capitán + el resto normales (o épicas con pociones)
+      const mine = this.roster.filter(u => u.owner === owner);
+      if (mine.some(u => u.type === type)) return `Ya colocaste a tu ${TYPES[type].name}.`;
+      if (mine.length >= CAMPAIGN_SQUAD) return `Ya colocaste tus ${CAMPAIGN_SQUAD} personajes.`;
+      if (captain && mine.some(u => u.captain)) return 'Ya colocaste a tu Capitán.';
+      if (captain) epic = false;
+    } else if (captain) {               // raid online: el streamer coloca una sola unidad Capitán
+      if (this.roster.some(u => u.owner === owner && u.captain)) return 'El streamer ya colocó su Capitán.';
+    } else {                            // viewer: 2 unidades al entrar y 1 más cada 5 min
+      const n = this.unitsOf(owner);
+      if (!n && this.viewerCount >= this.maxPlayers) return 'La raid está llena.';
+      if (n >= this.unitQuota(owner)) return `Ya colocaste tus ${n} unidades. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
+    }
+    if (x == null) [x, y] = this.freeSpot();
+    if (!inRect(x, y, this.map.allyZone)) return 'Coloca la unidad dentro de la zona azul.';
+    if (this.map.blocked(x, y)) return 'No puedes colocar una unidad ahí.';
+    const u = this.makeUnit(type, 'ally', x, y, owner, level, { epic, spec, captain, player });
+    this.units.push(u); this.roster.push(u);
+    if (!captain && this.firstAt[owner] == null) this.firstAt[owner] = this.prepElapsed;
+    u.spawnT = 0;                                   // cae desde arriba y levanta polvo al aterrizar
+    return null;
+  }
+
+  freeSpot() {
+    let best = null, bestD = -1;
+    for (let i = 0; i < 20; i++) {
+      const Z = this.map.allyZone;
+      const cx = rand(Z.x + 25, Z.x + Z.w - 25), cy = rand(Z.y + 50, Z.y + Z.h - 10);
+      if (this.map.blocked(cx, cy)) continue;
+      const d = Math.min(999, ...this.roster.map(u => Math.hypot(u.x - cx, u.y - cy)));
+      if (d > bestD) { bestD = d; best = [cx, cy]; }
+    }
+    return best;
+  }
+
+  /** Viewers NPC de una raid online: entran, colocan sus 2 unidades y luego 1 más cada vez que la ganan. */
+  updateNpcViewers() {
+    const el = this.prepElapsed;
+    for (const n of this.npcs) {
+      if (n.gone || el < n.nextAt) continue;
+      if (!n.name) {                                   // entra ahora
+        if (this.viewerCount >= this.maxPlayers) { n.gone = true; continue; }
+        n.name = npcName(this); n.level = clamp(this.difficulty + randInt(-2, 2), 1, MAX_LEVEL);
+      }
+      if (!this.canPlaceMore(n.name)) {                // aún sin cupo: vuelve cuando gane la siguiente unidad
+        n.nextAt = el + this.nextUnitIn(n.name) + (Math.random() < 0.2 ? rand(60, 240) : rand(2, 45)); continue;
+      }
+      const err = this.addUnit({ owner: n.name, type: randomType(),
+        level: clamp(n.level + randInt(-1, 1), 1, MAX_LEVEL), epic: Math.random() < 0.08 });
+      if (err) { n.gone = true; continue; }
+      n.nextAt = el + rand(1, 6);                      // la segunda unidad, unos segundos después
+    }
+  }
+  /** Avanza la preparación `sec` segundos de golpe (para que las raids del lobby no empiecen todas a la vez). */
+  advancePrep(sec) {
+    for (let t = 0; t < sec && this.phase === 'prep'; t += 1) this.update(1);
+    this.particles = []; this.rings = [];
+  }
+
+  startBattle() {
+    if (this.phase !== 'prep') return;
+    this.phase = 'battle'; this.timer = BATTLE_TIME;
+    this.bannerT = 0; this.sfx('horn');
+  }
+
+  endBattle(win) {
+    this.phase = 'result'; this.timer = RESULT_TIME;
+    // MVP: el jugador cuyas unidades (sumadas) hicieron más daño
+    const byOwner = {};
+    this.roster.forEach(u => { byOwner[u.owner] = (byOwner[u.owner] || 0) + u.dmg + u.healed; });   // curar también cuenta
+    const mvp = Object.entries(byOwner).sort((a, b) => b[1] - a[1])[0];
+    this.result = { win, mvp: mvp && mvp[1] > 0 ? mvp[0] : null };
+    this.resultT = 0; this.sfx(win ? 'victory' : 'defeat');
+    if (win) for (let i = 0; i < 140; i++) this.confetti.push({ x: rand(0, W), y: rand(-300, -10), vx: rand(-40, 40), vy: rand(80, 200),
+      r: rand(0, 6), vr: rand(-8, 8), s: rand(5, 10), c: pick(['#ff5a6a', '#ffd23a', '#4cd964', '#5ab0ff', '#c77dff', '#ff8a3a']), w: rand(0, 6) });
+    if (this.onEnd) this.onEnd(this, win);
+  }
+
+  // ---------- Simulación ----------
+  update(dt) {
+    if (this.freeze > 0) { this.freeze -= dt; return; }   // hit-stop: un instante congelado en los golpes gordos
+    this.bannerT += dt; this.resultT += dt; this.bossHitT = Math.max(0, this.bossHitT - dt);
+    if (this.punch && (this.punch.t += dt) > 0.5) this.punch = null;
+    if (this.confetti.length) this.confetti = this.confetti.filter(c => { c.vy += 60 * dt; c.x += (c.vx + Math.sin(this.time * 3 + c.w) * 40) * dt; c.y += c.vy * dt; c.r += c.vr * dt; return c.y < H + 20; });
+    this.timer -= dt;
+    if (this.phase !== 'result' && this.timer <= 10 && this.timer > 0) {          // tic-tac de los últimos 10 s
+      const sec = Math.ceil(this.timer);
+      if (sec !== this.lastTick) { this.lastTick = sec; this.sfx('tick'); }
+    }
+    if (this.phase === 'prep') {
+      if (this.campaign) {
+        while (this.npcQueue.length && this.prepElapsed >= this.npcQueue[0]) {
+          this.npcQueue.shift();
+          this.addUnit({ owner: npcName(this), type: randomType(),
+            level: clamp(this.difficulty + randInt(-2, 2), 1, MAX_LEVEL), epic: Math.random() < 0.08 });
+        }
+      } else {
+        this.updateNpcViewers();
+        if (this.prepElapsed >= this.launchAt) this.startBattle();   // el streamer lanza la raid
+      }
+      if (this.phase === 'prep' && this.timer <= 0) this.startBattle();
+    } else if (this.phase === 'result') {
+      if (this.timer <= 0) { if (this.campaign) this.timer = 0; else this.startPrep(); }
+    }
+    this.time += dt;
+    if (this.phase === 'battle') {
+      // campos de distancia para rodear ríos, lagos y obstáculos (se recalculan cada 0,4 s)
+      this.fieldT -= dt;
+      if (this.fieldT <= 0) {
+        this.fieldT = 0.4;
+        const live = this.units.filter(u => !u.dead);
+        this.fields.ally = distanceField(this.map, live.filter(u => u.team === 'enemy'));
+        this.fields.enemy = distanceField(this.map, live.filter(u => u.team === 'ally'));
+      }
+    }
+    this.units.forEach(u => this.updateUnit(u, dt));
+    if (this.phase === 'battle') this.separate();
+
+    this.projectiles = this.projectiles.filter(p => {
+      const t = p.target, tx = t.x, ty = t.y - 22 * (t.scale / 2);
+      const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+      p.angle = Math.atan2(dy, dx);
+      p.d0 = p.d0 || d; p.prog = clamp(1 - d / p.d0, 0, 1);
+      if (d < 12 * SIZE + 2 || t.dead) { if (!t.dead) this.land(p); return false; }
+      p.x += dx / d * p.speed * dt; p.y += dy / d * p.speed * dt;
+      if ((p.kind === 'fireball' || p.kind === 'fire' || p.kind === 'bomb' || p.kind === 'necro') && Math.random() < 0.7)
+        this.particles.push({ x: p.x + rand(-2, 2), y: p.y - (p.kind === 'bomb' ? Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K : 0), vx: rand(-15, 15), vy: rand(-40, -10),
+          t: 0, life: rand(0.2, 0.45), color: p.kind === 'necro' ? '#b07aff' : p.kind === 'bomb' ? '#bdb6a8' : pick(['#ffb040', '#ff7a2a', '#fff0a0']), g: -30 });
+      return true;
+    });
+    this.floaters = this.floaters.filter(f => (f.t += dt) < (f.huge ? 1.8 : 0.9));
+    this.rings = this.rings.filter(r => (r.t += dt) < 0.6);
+    this.fires = this.fires.filter(f => f.until > this.time);
+    if (this.phase === 'battle') this.fires.forEach(f => this.units.forEach(o => {     // el suelo en llamas quema a quien lo pisa
+      if (!o.dead && o.team === f.team && dist(o, f) <= f.r) this.ignite(o, f.dps, 1, f.from); }));
+    this.particles = this.particles.filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 300) * dt; return p.t < p.life; });
+    this.units = this.units.filter(u => !u.dead || u.deadT < 1.5);
+    this.shake = Math.max(0, this.shake - dt);
+
+    if (this.phase === 'battle') {
+      const allies = this.units.some(u => u.team === 'ally' && !u.dead);
+      const enemies = this.units.some(u => u.team === 'enemy' && !u.dead);
+      const boss = this.units.some(u => u.boss && !u.dead);
+      if (!enemies || !boss) this.endBattle(true);
+      else if (!allies || this.timer <= 0) this.endBattle(false);
+    }
+  }
+
+  nearest(u, list) {
+    let best = null, bd = Infinity;
+    for (const o of list) { const d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2; if (d < bd) { bd = d; best = o; } }
+    return best;
+  }
+  chooseTarget(u, foes) {
+    const look = Math.max(u.range, u.targetRange);
+    for (const role of unitDef(u.type).priority) {
+      const inR = foes.filter(o => o.role === role && dist(u, o) <= look);
+      if (inR.length) return this.nearest(u, inR);
+    }
+    return this.nearest(u, foes);
+  }
+
+  updateUnit(u, dt) {
+    u.animT += dt; u.flash = Math.max(0, u.flash - dt);
+    if (u.spawnT != null && u.spawnT < 1) {
+      const before = u.spawnT; u.spawnT += dt;
+      if (before < 0.28 && u.spawnT >= 0.28) {          // aterriza
+        this.rings.push({ x: u.x, y: u.y, r: 14 * u.scale, t: 0, color: u.epic ? '#c58aff' : u.captain ? '#ffd86a' : '#d8ecff' });
+        this.burst(u.x, u.y - 2 * SIZE, u.epic ? '#c58aff' : '#cfc2a0', 10);
+        this.sfx(u.epic || u.captain ? 'placeEpic' : 'place');
+        if (u.player || u.captain) this.addShake(0.12);
+      }
+    }
+    if (u.hitT > 0) u.hitT = Math.max(0, u.hitT - dt);
+    if (u.hpShow == null) u.hpShow = u.hp;
+    if (u.hpShow > u.hp) { u.hpLag = (u.hpLag || 0) + dt; if (u.hpLag > 0.35) u.hpShow = Math.max(u.hp, u.hpShow - u.maxHp * 1.2 * dt); }
+    else { u.hpShow = u.hp; u.hpLag = 0; }
+    if (u.dead) { u.deadT += dt; return; }
+    u.cdT -= dt;
+    if (u.state === 'attack') {
+      const f = Math.floor(u.animT * ANIM.attack.fps);
+      if (!u.hit && f >= 3) { u.hit = true; if (u.target && !u.target.dead) this.doHit(u, u.target); }
+      if (f >= ANIM.attack.cols) setState(u, 'idle');
+      return;
+    }
+    if (this.phase !== 'battle') { setState(u, 'idle'); return; }
+    // suelo ardiente: quema un % de la vida máxima por segundo
+    if (this.map.cellAt(u.x, u.y) === C_BURN) {
+      u.burnT = (u.burnT || 0) + dt;
+      if (u.burnT >= 0.5) { u.burnT = 0; this.damage(u, u.maxHp * BURN_PCT * 0.5, null, '#ffa040'); if (u.dead) return; }
+    }
+    if (u.spec && u.spec.rally) {
+      u.rallyT -= dt;
+      if (u.rallyT <= 0) {
+        u.rallyT = 5;
+        this.units.forEach(o => { if (!o.dead && o.team === u.team && dist(u, o) <= 3 * TILE) {
+          o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, u.spec.rally[u.si]); o.rallyUntil = this.time + 5; } });
+        this.rings.push({ x: u.x, y: u.y, r: 3 * TILE, t: 0, color: '#ffcf4a' });
+      }
+    }
+    const def = unitDef(u.type);
+    if (u.burnUntil > this.time) {                       // quemadura del Mago: daño cada segundo
+      u.burnAcc += dt;
+      if (u.burnAcc >= 1) { u.burnAcc -= 1; this.damage(u, u.burnDps, u.burnFrom, '#ffa040'); if (u.dead) return; }
+    }
+    if (def.meleeAura) this.updateMeleeAura(u, def, dt);
+    if (def.debuff) this.updateDebuff(u, def, dt);
+    if (u.spec && u.spec.rangedDefAura) this.updateRangedDefAura(u, dt);
+    // los enemigos esperan en su campamento hasta que alguien se acerque (o pasen 6 s)
+    if (u.team === 'enemy' && !u.aggro) {
+      const close = this.units.some(o => !o.dead && o.team === 'ally' && dist(o, u) < 300 * SIZE);
+      if (close || BATTLE_TIME - this.timer > 6) u.aggro = true; else return;
+    }
+    if (def.raise && this.updateRaise(u, def)) return;
+    if ((def.heal || def.boost) && !u.blade && this.updateCaster(u, def, dt)) return;
+    const foes = this.units.filter(o => !o.dead && o.team !== u.team);
+    if (!foes.length) { setState(u, 'idle'); return; }
+    if (!u.target || u.target.dead || u.target.team === u.team || Math.random() < 0.02) u.target = this.chooseTarget(u, foes);
+    const t = u.target, dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy);
+    const reach = u.range + ((t.boss ? 18 : 0) + (u.boss ? 10 : 0)) * SIZE;
+    u.dir = faceDir(dx, dy);
+    if (d <= reach) {
+      if (u.cdT <= 0) { setState(u, 'attack'); u.hit = false; u.cdT = u.cd; } else setState(u, 'idle');
+    } else {
+      setState(u, 'walk');
+      let sp = u.speed * (u.slowUntil > this.time ? 1 - u.slowPct : 1);
+      if (this.map.cellAt(u.x, u.y) === C_SLOW) sp *= SLOW_FACTOR;
+      // si hay algo en medio, seguir el campo de distancias
+      let goal = t;
+      if (!lineClear(this.map, u, t)) {
+        const f = this.fields[u.team], st = f && stepToward(this.map, f, u.x, u.y);
+        if (st) goal = st;
+      }
+      const gx = goal.x - u.x, gy = goal.y - u.y, gd = Math.hypot(gx, gy) || 1;
+      u.dir = faceDir(gx, gy);
+      this.moveUnit(u, gx / gd * sp * dt, gy / gd * sp * dt);
+    }
+  }
+
+  /**
+   * Lanzadores de apoyo. Sanadora/chamán: hechizo de curación sobre un aliado herido (por prioridad de rol).
+   * Abanderado: hechizo de +daño sobre el aliado que más pega. Sin objetivo, siguen al grupo.
+   * Devuelve false si el Abanderado se queda sin aliados que ataquen (entonces lucha él).
+   */
+  updateCaster(u, def, dt) {
+    const mates = this.units.filter(o => !o.dead && o.team === u.team && o !== u);
+    const look = Math.max(u.range, u.targetRange);
+    let t = null;
+    if (def.heal) {
+      const prio = r => { const i = def.priority.indexOf(r); return i < 0 ? 9 : i; };
+      t = mates.filter(o => o.hp < o.maxHp * 0.97 && dist(u, o) <= look)
+        .sort((a, b) => prio(a.role) - prio(b.role) || a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    } else {
+      const fighters = mates.filter(o => o.role !== 'support');
+      if (!fighters.length) {                          // nadie más ataca: desenvaina la espada
+        u.blade = true; u.ranged = false; u.range = TILE + 4 * SIZE; u.target = null;
+        this.floaters.push({ x: u.x, y: u.y - 60 * (u.scale / 2), text: '¡A la espada!', color: '#ffd86a', t: 0 });
+        return false;
+      }
+      t = fighters.filter(o => dist(u, o) <= look).sort((a, b) => b.atk - a.atk)[0];
+    }
+    let keep = u.range * 0.85;
+    if (!t) {                                          // sin objetivo: ir detrás del aliado más cercano
+      t = this.nearest(u, mates.filter(o => o.role !== 'support')) || this.nearest(u, mates);
+      keep = 2 * TILE;
+      if (!t) { setState(u, 'idle'); return true; }
+      u.target = null;
+    } else u.target = t;
+    const dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy);
+    u.dir = faceDir(dx, dy);
+    if (u.target && d <= u.range) {
+      if (u.cdT <= 0) { setState(u, 'attack'); u.hit = false; u.cdT = u.cd; } else setState(u, 'idle');
+      return true;
+    }
+    if (d <= keep) { setState(u, 'idle'); return true; }
+    setState(u, 'walk');
+    let sp = u.speed * (u.slowUntil > this.time ? 1 - u.slowPct : 1);
+    if (this.map.cellAt(u.x, u.y) === C_SLOW) sp *= SLOW_FACTOR;
+    let goal = t;
+    if (!lineClear(this.map, u, t)) { const f = this.fields[u.team], st = f && stepToward(this.map, f, u.x, u.y); if (st) goal = st; }
+    const gx = goal.x - u.x, gy = goal.y - u.y, gd = Math.hypot(gx, gy) || 1;
+    u.dir = faceDir(gx, gy);
+    this.moveUnit(u, gx / gd * sp * dt, gy / gd * sp * dt);
+    return true;
+  }
+  /** Berserker: los aliados cuerpo a cuerpo cercanos hacen más daño (pasivo). */
+  updateMeleeAura(u, def, dt) {
+    u.auraT = (u.auraT || 0) - dt;
+    if (u.auraT > 0) return;
+    u.auraT = 1;
+    const pct = def.meleeAura.pct[u.tier];
+    this.units.forEach(o => { if (!o.dead && o.team === u.team && o !== u && o.role === 'melee' && dist(u, o) <= def.meleeAura.r * TILE) {
+      o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, pct); o.rallyUntil = this.time + 1.2; } });
+  }
+  /** Bestia de guerra: cada pocos segundos debilita el ataque de los enemigos que tiene cerca. */
+  updateDebuff(u, def, dt) {
+    if (this.phase !== 'battle') return;
+    const D = def.debuff;
+    u.debT = (u.debT ?? 1) - dt;
+    if (u.debT > 0) return;
+    u.debT = D.every;
+    let hit = false;
+    this.units.forEach(o => { if (!o.dead && o.team !== u.team && dist(u, o) <= D.r * TILE) {
+      o.weakPct = Math.max(o.weakUntil > this.time ? o.weakPct : 0, D.pct); o.weakUntil = this.time + D.dur; hit = true; } });
+    if (hit) this.rings.push({ x: u.x, y: u.y, r: D.r * TILE, t: 0, color: '#ff4a4a' });
+  }
+  /** Ladrón distractor: cada 5 s, defensa a distancia para los aliados cercanos. */
+  updateRangedDefAura(u, dt) {
+    u.rdT = (u.rdT || 0) - dt;
+    if (u.rdT > 0) return;
+    u.rdT = 5;
+    const v = u.spec.rangedDefAura[u.si];
+    this.units.forEach(o => { if (!o.dead && o.team === u.team && dist(u, o) <= 2 * TILE) {
+      o.rdefPct = Math.max(o.rdefUntil > this.time ? o.rdefPct : 0, v); o.rdefUntil = this.time + 5; } });
+    this.rings.push({ x: u.x, y: u.y, r: 2 * TILE, t: 0, color: '#7ad8ff' });
+  }
+  /** Nigromante: si hay restos a su alcance, los consume y levanta un siervo esqueleto (máximo por batalla). */
+  updateRaise(u, def) {
+    const R = def.raise;
+    if ((u.raised || 0) >= R.max || u.cdT > 0 || !this.corpses.length) return false;
+    const c = this.nearest(u, this.corpses.filter(c => dist(u, c) <= R.range * TILE));
+    if (!c) return false;
+    this.corpses.splice(this.corpses.indexOf(c), 1);
+    u.raised = (u.raised || 0) + 1; u.cdT = u.cd;
+    u.dir = faceDir(c.x - u.x, c.y - u.y); setState(u, 'attack'); u.hit = true;     // animación de lanzar, sin disparo
+    const o = this.makeUnit(R.type, u.team, c.x, c.y, null, clamp(R.lvl[u.tier], 1, MAX_LEVEL));
+    o.aggro = true; o.summoner = u; this.units.push(o);
+    this.burst(c.x, c.y - 8 * SIZE, '#9a6aff', 12);
+    this.rings.push({ x: c.x, y: c.y, r: TILE, t: 0, color: '#9a6aff' });
+    return true;
+  }
+
+  // Movimiento con colisión contra el terreno (desliza por los bordes)
+  moveUnit(u, mx, my) {
+    if (!this.map.blocked(u.x + mx, u.y + my)) { u.x += mx; u.y += my; }
+    else if (!this.map.blocked(u.x + mx, u.y)) u.x += mx;
+    else if (!this.map.blocked(u.x, u.y + my)) u.y += my;
+  }
+
+  computeDamage(from, t) {
+    const fb = unitDef(from.type), tb = unitDef(t.type);
+    let mult = 1;
+    if (fb.bonusVs && fb.bonusVs[t.role]) mult += fb.bonusVs[t.role][from.tier];
+    if (from.spec && from.spec.vs && from.spec.vs[t.role]) mult += from.spec.vs[t.role][from.si];
+    if (from.rallyUntil > this.time) mult += from.rallyPct;
+    if (from.spec && from.spec.undeadMul && tb.undead) mult *= from.spec.undeadMul[from.si];
+    if (from.weakUntil > this.time) mult *= 1 - from.weakPct;            // debilitado (Bestia, Abanderado amenazante)
+    let def = 0;
+    if (from.ranged && tb.defVsRanged) def += tb.defVsRanged[t.tier];
+    if (from.ranged && tb.evadeRanged) def += tb.evadeRanged[t.tier];     // Ladrón: esquiva disparos
+    if (from.ranged && t.rdefUntil > this.time) def += t.rdefPct;
+    if (t.defUntil > this.time) def += t.defPct;
+    if (t.spec && t.spec.def) def += t.spec.def[t.si];
+    return from.atk * mult * (1 - Math.min(0.9, def));
+  }
+
+  doHit(u, t) {
+    const def = unitDef(u.type);
+    if ((def.heal || def.boost) && !u.blade) {          // hechizo de apoyo (curar o dar daño)
+      this.projectiles.push({ x: u.x, y: u.y - 22 * (u.scale / 2), target: t, from: u, dmg: u.atk, kind: def.projectile,
+        heal: !!def.heal, boost: !!def.boost, speed: (PROJ_SPEED[def.projectile] || 400) * SIZE });
+      return;
+    }
+    let dmg = this.computeDamage(u, t);
+    if (u.spec && u.spec.killBurst && u.kills >= 2 && !u.burstUsed) {   // Lancero perforador
+      u.burstUsed = true; dmg *= u.spec.killBurst[u.si];
+      this.floaters.push({ x: u.x, y: u.y - 60 * (u.scale / 2), text: '¡Perforación!', color: '#ffd86a', t: 0 });
+    }
+    const kind = u.blade ? null : (u.spec && u.spec.throwRange) ? 'arrow' : def.projectile || 'arrow';
+    if (u.ranged) { this.projectiles.push({ x: u.x, y: u.y - 22 * (u.scale / 2), target: t, from: u, dmg, kind,
+      speed: (PROJ_SPEED[kind] || 520) * SIZE }); this.sfx('shoot'); }
+    else { this.applyHit(u, t, dmg); if (u.boss) this.addShake(0.3); }
+  }
+  /** Un proyectil llega a su objetivo. */
+  land(p) {
+    if (p.heal) this.healArea(p.from, p.target, p.dmg);
+    else if (p.boost) this.boostArea(p.from, p.target);
+    else this.applyHit(p.from, p.target, p.dmg);
+  }
+  /** Daño de un golpe más sus efectos: área (splash) y fuego (burn). */
+  applyHit(u, t, dmg) {
+    const def = unitDef(u.type);
+    this.damage(t, dmg, u);
+    if (def.splash) {
+      this.rings.push({ x: t.x, y: t.y, r: def.splash * TILE, t: 0, color: '#ff9a3a' });
+      this.rings.push({ x: t.x, y: t.y, r: def.splash * TILE * 0.5, t: 0.1, color: '#fff0a0' });
+      this.burst(t.x, t.y - 6 * SIZE, '#ffb04a', 16); this.burst(t.x, t.y - 6 * SIZE, '#5a5048', 8);
+      this.addShake(0.15); this.sfx('boom');
+      this.units.filter(o => !o.dead && o.team === t.team && o !== t && dist(o, t) <= def.splash * TILE)
+        .forEach(o => this.damage(o, this.computeDamage(u, o), u));
+    }
+    if (def.burn) {
+      const dps = def.burn.dps[u.tier] + (u.captain || u.epic ? def.burn.epicPlus : 0);
+      const dur = def.burn.dur * (u.spec && u.spec.burnMul ? u.spec.burnMul[u.si] : 1);
+      this.ignite(t, dps, dur, u);
+      this.fires.push({ x: t.x, y: t.y, r: def.burn.r * TILE, until: this.time + dur, dps, team: t.team, from: u, seed: Math.random() * 9 });
+    }
+  }
+  /** Prende fuego a una unidad: `dps` de daño cada segundo durante `dur` s (no se acumula, se queda con el mayor). */
+  ignite(o, dps, dur, from) {
+    if (o.dead) return;
+    if (o.burnUntil <= this.time) o.burnAcc = 0;
+    o.burnUntil = Math.max(o.burnUntil, this.time + dur); o.burnDps = Math.max(o.burnUntil > this.time ? o.burnDps : 0, dps); o.burnFrom = from;
+  }
+  /** Hechizo de curación: el objetivo y los aliados a su alrededor. */
+  healArea(from, t, amount) {
+    if (t.dead) return;
+    const sp = from.spec, r = (sp && sp.healRadius ? sp.healRadius[from.si] : unitDef(from.type).healRadius || 0) * TILE;
+    this.rings.push({ x: t.x, y: t.y, r: Math.max(r, TILE * 0.6), t: 0, color: '#6cff8a' }); this.sfx('heal');
+    this.units.filter(o => !o.dead && o.team === t.team && (o === t || dist(o, t) <= r)).forEach(o => {
+      this.heal(o, amount, from);
+      if (sp && sp.defBuff) { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, sp.defBuff[from.si]); o.defUntil = this.time + 5; }
+    });
+    if (sp && sp.hexDmg) this.units.filter(o => !o.dead && o.team !== t.team && dist(o, t) <= Math.max(r, 2 * TILE))
+      .forEach(o => this.damage(o, sp.hexDmg[from.si], from, '#c08aff'));
+  }
+  /** Hechizo del Abanderado: +daño durante unos segundos al objetivo y a los aliados de alrededor. */
+  boostArea(from, t) {
+    if (t.dead) return;
+    const B = unitDef(from.type).boost, sp = from.spec;
+    const r = (sp && sp.boostRadius ? sp.boostRadius[from.si] : B.r) * TILE;
+    const pct = B.pct[from.captain || from.epic ? 1 : 0][from.tier];
+    this.rings.push({ x: t.x, y: t.y, r, t: 0, color: '#ffcf4a' }); this.sfx('buff');
+    this.floaters.push({ x: t.x, y: t.y - 60 * (t.scale / 2), text: `+${Math.round(pct * 100)}%`, color: '#ffd86a', t: 0, big: true });
+    this.units.forEach(o => { if (!o.dead && o.team === t.team && (o === t || dist(o, t) <= r)) {
+      o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, pct); o.rallyUntil = this.time + B.dur; } });
+    if (sp && sp.weaken) this.units.forEach(o => { if (!o.dead && o.team !== t.team && dist(o, t) <= r) {
+      o.weakPct = Math.max(o.weakUntil > this.time ? o.weakPct : 0, sp.weaken[from.si]); o.weakUntil = this.time + B.dur; } });
+  }
+  heal(t, amount, from) {
+    if (t.dead) return;
+    const h = Math.min(amount, t.maxHp - t.hp);
+    if (h <= 0) return;
+    t.hp += h; if (from) from.healed += h;
+    this.floaters.push({ x: t.x + rand(-6, 6) * SIZE, y: t.y - 50 * (t.scale / 2), text: '+' + fmt(h), color: '#6cff8a', t: 0 });
+    this.burst(t.x, t.y - 12 * SIZE, '#7dff9a', 6);
+  }
+
+  damage(t, amount, from, color) {
+    if (t.dead) return;
+    const dmg = Math.max(0.1, amount);
+    t.hp -= dmg; t.flash = 0.12; t.hitT = 0.18;
+    if (from) { const dx = t.x - from.x, dy = t.y - from.y, d = Math.hypot(dx, dy) || 1; t.kbx = dx / d; t.kby = dy / d; from.dmg += dmg; }
+    const heavy = dmg >= t.maxHp * 0.15 || (from && from.boss);
+    if (t.boss) this.bossHitT = 0.25;
+    if (from) this.sfx(heavy ? 'hitHeavy' : 'hit');
+    if (from && from.spec && from.spec.slow) { t.slowUntil = this.time + 2; t.slowPct = from.spec.slow[from.si]; }
+    this.floaters.push({ x: t.x + rand(-8, 8) * SIZE, y: t.y - 50 * (t.scale / 2), text: fmt(dmg), vx: rand(-30, 30), big: heavy,
+      color: color || (t.team === 'ally' ? '#ff8a7a' : heavy ? '#ffd23a' : '#ffffff'), t: 0 });
+    this.burst(t.x, t.y - 10 * t.scale, t.team === 'ally' ? '#c03a3a' : '#e8e0d0', 4);
+    if (t.hp <= 0) {
+      t.hp = 0; t.dead = true; t.state = 'idle';
+      if (from) from.kills++;
+      this.burst(t.x, t.y - 10 * t.scale, '#ffffff', 14);
+      this.burst(t.x, t.y - 10 * t.scale, t.team === 'ally' ? '#8fc4ff' : '#ff8a6a', 8);
+      this.rings.push({ x: t.x, y: t.y, r: 10 * t.scale, t: 0, color: '#ffffff' });
+      this.sfx(t.boss ? 'bossDie' : 'death');
+      if (t.boss) { this.addShake(0.8); this.freeze = 0.18; this.punch = { x: t.x, y: t.y - 20 * SIZE, t: 0 };
+        this.floaters.push({ x: t.x, y: t.y - 90 * SIZE, text: '¡JEFE DERROTADO!', color: '#ffd23a', t: 0, big: true, huge: true }); }
+      else if (t.player || (t.captain && t.team === 'ally')) { this.addShake(0.25); this.freeze = 0.06; }
+      this.onDeath(t);
+    }
+  }
+
+  onDeath(u) {
+    if (!u.summoner && !u.boss) this.corpses.push({ x: u.x, y: u.y, team: u.team });   // restos que puede levantar el Nigromante
+    if (!u.spec) return;
+    if (u.spec.deathExplode) {
+      const [dmg, radius] = u.spec.deathExplode[u.si];
+      this.rings.push({ x: u.x, y: u.y, r: radius * TILE, t: 0, color: '#ff6a3a' });
+      this.burst(u.x, u.y - 8 * SIZE, '#ffa040', 16);
+      this.units.filter(o => !o.dead && o.team !== u.team && dist(u, o) <= radius * TILE).forEach(o => this.damage(o, dmg, u));
+    }
+    if (u.spec.deathHeal) {
+      const [heal, radius] = u.spec.deathHeal[u.si];
+      this.rings.push({ x: u.x, y: u.y, r: radius * TILE, t: 0, color: '#6cff8a' });
+      this.units.forEach(o => { if (!o.dead && o.team === u.team && dist(u, o) <= radius * TILE) {
+        const h = Math.min(heal, o.maxHp - o.hp); if (h <= 0) return;
+        o.hp += h; this.floaters.push({ x: o.x, y: o.y - 50 * (o.scale / 2), text: '+' + fmt(h), color: '#6cff8a', t: 0 }); } });
+    }
+    if (u.spec.deathBlast) {
+      this.rings.push({ x: u.x, y: u.y, r: 1.5 * TILE, t: 0, color: '#ff6a3a' });
+      this.units.filter(o => !o.dead && o.team !== u.team && dist(u, o) <= 1.5 * TILE).forEach(o => this.damage(o, u.baseAtk, u));
+    }
+  }
+
+  burst(x, y, color, n) {
+    const k = 0.4 + SIZE * 0.6;
+    for (let i = 0; i < n; i++) this.particles.push({ x, y, vx: rand(-90, 90) * k, vy: rand(-140, -20) * k, t: 0, life: rand(0.3, 0.7), color });
+  }
+
+  separate() {
+    const live = this.units.filter(u => !u.dead);
+    const prev = live.map(u => [u.x, u.y]);
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+      const a = live[i], b = live[j];
+      const min = 9 * (a.body + b.body) / 2;     // tamaño de cuerpo: una épica no ocupa más sitio
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
+      if (d < min) {
+        const push = (min - d) / 2, nx = dx / d, ny = dy / d;
+        const wa = a.boss ? 0.2 : 1, wb = b.boss ? 0.2 : 1;
+        a.x -= nx * push * wa; a.y -= ny * push * wa; b.x += nx * push * wb; b.y += ny * push * wb;
+      }
+    }
+    live.forEach((u, i) => {
+      u.x = clamp(u.x, 20, W - 20); u.y = clamp(u.y, 60, H - 10);
+      if (this.map.blocked(u.x, u.y)) [u.x, u.y] = prev[i];      // nadie acaba dentro de un obstáculo
+    });
+  }
+
+  // ---------- Dibujo ----------
+  draw(ctx, ghost, showCells = false) {
+    ctx.save();
+    if (this.shake > 0) { const k = Math.min(1, this.shake) ** 1.5 * 22; ctx.translate(rand(-k, k), rand(-k, k)); }
+    if (this.punch) {                                // zoom de impacto
+      const z = 1 + 0.07 * Math.max(0, 1 - this.punch.t / 0.5) ** 2;
+      ctx.translate(this.punch.x, this.punch.y); ctx.scale(z, z); ctx.translate(-this.punch.x, -this.punch.y);
+    }
+    ctx.drawImage(this.map.canvas, 0, 0);
+    if (showCells) drawCellOverlay(ctx, this.map);
+    if (this.phase === 'prep') drawZones(ctx, this.map);
+    const list = [...this.units].sort((a, b) => a.y - b.y);
+    this.corpses.forEach(c => drawRemains(ctx, c));
+    this.fires.forEach(f => drawFire(ctx, f, this.time));
+    list.forEach(u => drawShadow(ctx, u));
+    // unidades y elementos altos del mapa, ordenados por profundidad
+    const depth = [...list.map(u => ({ y: u.y, u })), ...this.map.solids.map(s => ({ y: s.base, s }))].sort((a, b) => a.y - b.y);
+    depth.forEach(d => d.u ? drawUnit(ctx, d.u) : drawSolid(ctx, d.s));
+    if (ghost && this.phase === 'prep' && inRect(ghost.x, ghost.y, this.map.allyZone) && !this.map.blocked(ghost.x, ghost.y)) {
+      const s = FRAME * 2 * SIZE * (ghost.epic ? EPIC_SCALE : 1); ctx.globalAlpha = 0.55;
+      ctx.drawImage(sprites[ghost.type].idle[ghost.epic ? 'epic' : 'ally'], 0, ROW[this.map.face] * FRAME, FRAME, FRAME, ghost.x - s / 2, ghost.y - s * SPRITE_FOOT, s, s);
+      ctx.globalAlpha = 1;
+    }
+    this.projectiles.forEach(p => drawArrow(ctx, p));
+    this.rings.forEach(r => { ctx.globalAlpha = 1 - r.t / 0.6; ctx.strokeStyle = r.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r * (0.4 + r.t), r.r * (0.4 + r.t) * 0.45, 0, 0, 7); ctx.stroke(); });
+    this.particles.forEach(p => { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; const d = p.t < 0.08 ? 4 : SIZE < 1 ? 2 : 3; ctx.fillRect(p.x - d / 2, p.y - d / 2, d, d); });
+    ctx.globalAlpha = 1;
+    list.forEach(u => drawBars(ctx, u));
+    this.floaters.forEach(f => {
+      const life = f.huge ? 1.8 : 0.9, k = Math.min(1, f.t / 0.14);
+      const pop = (f.huge ? 2.2 : f.big ? 1.7 : 1.35) - (f.huge ? 0.9 : f.big ? 0.45 : 0.35) * (1 - (1 - k) ** 3);   // aparece grande y se asienta
+      const rise = f.huge ? f.t * 14 : f.t * 40 * UI_K + (f.big ? 4 : 0), x = f.x + (f.vx || 0) * f.t;
+      ctx.globalAlpha = Math.min(1, (life - f.t) / 0.35); ctx.textAlign = 'center';
+      ctx.font = `900 ${Math.round((15 * UI_K + 2) * pop)}px Segoe UI, sans-serif`;
+      ctx.lineWidth = f.big ? 4 : 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(f.text, x, f.y - rise);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, x, f.y - rise);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    this.drawHud(ctx);
+  }
+
+  drawHud(ctx) {
+    const info = this.phase === 'prep' && !this.campaign;   // línea extra: cuándo puede lanzarla el streamer
+    ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, W / 2 - 250, 10, 500, info ? 54 : 44, 12); ctx.fill();
+    ctx.textAlign = 'center'; ctx.font = 'bold 20px Segoe UI, sans-serif';
+    const phaseTxt = { prep: 'PREPARACIÓN', battle: '¡BATALLA!', result: this.result && this.result.win ? 'VICTORIA' : 'DERROTA' }[this.phase];
+    ctx.fillStyle = this.phase === 'battle' ? '#ff7a5a' : '#f3c45a';
+    ctx.fillText(`${this.campaign ? this.campaign.title : 'Raid de ' + this.captain} · ${phaseTxt}`, W / 2 - 40, info ? 36 : 39);
+    const t = Math.max(0, Math.ceil(this.timer));
+    const urgent = t <= 10 && this.phase !== 'result';
+    ctx.fillStyle = urgent ? '#ff5a5a' : '#fff';
+    const tx = W / 2 + 200, ty = info ? 36 : 39;
+    ctx.save(); ctx.translate(tx, ty - 7);
+    if (urgent) { const z = 1 + 0.35 * Math.max(0, 1 - (Math.ceil(this.timer) - this.timer) * 3); ctx.scale(z, z); }
+    ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 0, 7); ctx.restore();
+    if (info) {
+      const el = this.prepElapsed, early = el < LAUNCH_MIN;
+      ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = early ? '#c9c2b0' : '#ffcf6a';
+      ctx.fillText(early ? `El streamer podrá lanzarla en ${mmss(LAUNCH_MIN - el)} · si no, empieza sola en ${mmss(this.timer)}`
+        : `El streamer puede lanzarla en cualquier momento · como tarde en ${mmss(this.timer)}`, W / 2, 56);
+    }
+    ctx.textAlign = 'left'; ctx.font = '12px Segoe UI, sans-serif';
+    ctx.fillStyle = '#0d0f14aa'; roundRect(ctx, 10, H - 30, 230, 22, 6); ctx.fill();
+    ctx.fillStyle = '#d8d2c0'; ctx.fillText(`${this.map.biomeName} · seed ${this.map.seed}`, 18, H - 15);
+    ctx.textAlign = 'center';
+    const a = this.units.filter(u => u.team === 'ally' && !u.dead).length;
+    const e = this.units.filter(u => u.team === 'enemy' && !u.dead).length;
+    ctx.font = 'bold 16px Segoe UI, sans-serif';
+    ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, 14, 14, 150, 34, 10); ctx.fill(); roundRect(ctx, W - 164, 14, 150, 34, 10); ctx.fill();
+    const hudIcon = (n, x) => { const im = uiImg(n); if (im) ctx.drawImage(im, x, 15, 32, 32); };
+    hudIcon('nav_personajes', 18); hudIcon('nodo_elite', W - 160);
+    ctx.fillStyle = '#8fc4ff'; ctx.fillText(`Aliados: ${a}`, 104, 37);
+    ctx.fillStyle = '#ff8a8a'; ctx.fillText(`Enemigos: ${e}`, W - 74, 37);
+    const boss = this.units.find(u => u.boss);
+    if (boss && this.phase === 'battle') {
+      const sh = this.bossHitT > 0 ? this.bossHitT * 14 : 0;
+      const bw = 360, bx = W / 2 - bw / 2 + rand(-sh, sh), by = H - 34 + rand(-sh, sh) * 0.5;
+      ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, bx - 8, by - 20, bw + 16, 36, 8); ctx.fill();
+      ctx.fillStyle = '#3a1010'; ctx.fillRect(bx, by, bw, 8);
+      ctx.fillStyle = this.bossHitT > 0.15 ? '#ffffff' : '#ffd86a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hpShow ?? boss.hp) / boss.maxHp, 8);
+      ctx.fillStyle = '#e8453c'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 8);
+      ctx.fillStyle = '#ffffff33'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 3);
+      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(`${boss.owner || 'Jefe'} · nv.${boss.lvl}`, W / 2, by - 5);
+    }
+    if (this.phase === 'battle' && this.bannerT < 1.8) {          // «¡A la batalla!»
+      const bt = this.bannerT, inK = Math.min(1, bt / 0.25), out = Math.max(0, (bt - 1.3) / 0.5);
+      const z = (1 + 1.6 * (1 - easeOutBack(inK))) * (1 + out * 0.4);
+      ctx.save(); ctx.globalAlpha = Math.min(1, inK * 2) * (1 - out);
+      ctx.fillStyle = '#0008'; ctx.fillRect(0, H / 2 - 60 * (1 - out), W, 120 * (1 - out));
+      ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.rotate(-0.04 * (1 - inK));
+      ctx.font = '900 72px Segoe UI, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 10; ctx.strokeStyle = '#3a0c06'; ctx.strokeText('¡A LA BATALLA!', 0, 0);
+      const g = ctx.createLinearGradient(0, -36, 0, 36); g.addColorStop(0, '#ffe07a'); g.addColorStop(1, '#ff7a3a');
+      ctx.fillStyle = g; ctx.fillText('¡A LA BATALLA!', 0, 0);
+      ctx.restore(); ctx.textBaseline = 'alphabetic';
+    }
+    if (this.confetti.length) this.confetti.forEach(c => {
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.fillStyle = c.c;
+      ctx.fillRect(-c.s / 2, -c.s / 4, c.s, c.s / 2 * Math.abs(Math.cos(c.r * 2)) + 1); ctx.restore(); });
+    if (this.phase === 'result') {
+      const win = this.result.win, k = Math.min(1, this.resultT / 0.45), z = 0.3 + 0.7 * easeOutBack(k);
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.globalAlpha = Math.min(1, k * 2);
+      if (win) {                                               // rayos girando detrás
+        ctx.save(); ctx.rotate(this.time * 0.4); ctx.globalAlpha *= 0.22; ctx.fillStyle = '#ffd86a';
+        for (let i = 0; i < 14; i++) { ctx.rotate(Math.PI * 2 / 14); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-40, -420); ctx.lineTo(40, -420); ctx.fill(); }
+        ctx.restore();
+      }
+      ctx.scale(z, z);
+      ctx.fillStyle = '#0d0f14e8'; roundRect(ctx, -230, -70, 460, 140, 16); ctx.fill();
+      ctx.strokeStyle = win ? '#f3c45a' : '#e26050'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '900 46px Segoe UI, sans-serif'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 7; ctx.strokeStyle = win ? '#7a4f10' : '#4a1010'; ctx.strokeText(win ? '¡VICTORIA!' : 'DERROTA', 0, -12);
+      ctx.fillStyle = win ? '#f3c45a' : '#e26050'; ctx.fillText(win ? '¡VICTORIA!' : 'DERROTA', 0, -12);
+      ctx.font = '16px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8';
+      if (this.result.mvp) {
+        const label = `MVP: ${this.result.mvp}`, tw = ctx.measureText(label).width, im = uiImg('nodo_jefe');
+        if (im) ctx.drawImage(im, -tw / 2 - 30, 2, 24, 24);
+        ctx.fillText(label, 0, 20);
+      }
+      ctx.fillText(this.campaign ? 'Vuelve al mapa de campaña' : `Siguiente raid en ${t} s`, 0, 46);
+      ctx.restore();
+    }
+  }
+}
+
+// ---------- Funciones de dibujo ----------
+function easeOutBack(k) { const c = 1.9; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; }
+function setState(u, s) { if (u.state !== s) { u.state = s; u.animT = 0; } }
+function faceDir(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function drawZones(ctx, map) {
+  const A = map.allyZone, E = map.enemyZone;
+  const pulse = 0.5 + Math.sin(performance.now() / 300) * 0.15;
+  ctx.fillStyle = `rgba(80,150,255,${0.18 * pulse + 0.06})`;
+  roundRect(ctx, A.x, A.y, A.w, A.h, 14); ctx.fill();
+  ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeStyle = '#9cc8ff'; ctx.stroke();
+  ctx.fillStyle = 'rgba(220,40,60,0.10)';
+  roundRect(ctx, E.x, E.y, E.w, E.h, 14); ctx.fill();
+  ctx.strokeStyle = '#ff8a8a'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = 'bold 14px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#dcebff';
+  ctx.fillText('ZONA DE DESPLIEGUE', A.x + A.w / 2, A.y + 22);
+  // flecha con la dirección del ataque
+  const d = map.dir, cx = A.x + A.w / 2 + d.x * (A.w / 2 + 34), cy = A.y + A.h / 2 + d.y * (A.h / 2 + 34);
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(d.y, d.x)); ctx.globalAlpha = 0.5 + pulse * 0.6;
+  ctx.fillStyle = '#9cc8ff'; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, -14); ctx.lineTo(-2, 0); ctx.lineTo(-8, 14); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawShadow(ctx, u) {
+  ctx.globalAlpha = u.dead ? Math.max(0, 1 - u.deadT / 1.2) * 0.3 : 0.3;
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(u.x, u.y, 7 * u.scale, 2.6 * u.scale, 0, 0, 7); ctx.fill();
+  if (u.captain && !u.boss && !u.dead) drawCaptainAura(ctx, u);
+  else if (!u.dead && (u.boss || u.player)) {
+    ctx.globalAlpha = 0.6 + Math.sin(performance.now() / 200) * 0.2; ctx.strokeStyle = u.boss ? '#ff4040' : '#f3c45a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(u.x, u.y, 9 * u.scale, 3.4 * u.scale, 0, 0, 7); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+// Aura del Capitán: luz dorada en el suelo y detrás del cuerpo, sin teñir el sprite.
+// Se dibuja con las sombras (por debajo de todas las unidades); las chispas que suben van encima (drawCaptainMotes).
+function drawCaptainAura(ctx, u) {
+  const t = performance.now() / 1000, pulse = 0.5 + 0.5 * Math.sin(t * 3), s = FRAME * u.scale;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  // charco de luz en el suelo
+  const rg = 15 * u.scale;
+  let g = ctx.createRadialGradient(u.x, u.y, 0, u.x, u.y, rg);
+  g.addColorStop(0, `rgba(255,220,100,${0.85 + 0.15 * pulse})`); g.addColorStop(0.45, 'rgba(255,180,50,0.45)'); g.addColorStop(1, 'rgba(255,150,30,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(u.x, u.y, rg, rg * 0.4, 0, 0, 7); ctx.fill();
+  // haz de luz que sube desde los pies
+  const hh = s * 1.05, hw = 9 * u.scale;
+  g = ctx.createLinearGradient(0, u.y, 0, u.y - hh);
+  g.addColorStop(0, `rgba(255,210,90,${0.5 + 0.2 * pulse})`); g.addColorStop(0.6, 'rgba(255,190,70,0.16)'); g.addColorStop(1, 'rgba(255,190,70,0)');
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(u.x - hw, u.y); ctx.lineTo(u.x - hw * 0.55, u.y - hh); ctx.lineTo(u.x + hw * 0.55, u.y - hh); ctx.lineTo(u.x + hw, u.y);
+  ctx.ellipse(u.x, u.y, hw, hw * 0.4, 0, 0, Math.PI); ctx.fill();
+  // resplandor detrás del cuerpo
+  const cy = u.y - s * 0.3, R = s * (0.62 + 0.08 * pulse);
+  g = ctx.createRadialGradient(u.x, cy, 0, u.x, cy, R);
+  g.addColorStop(0, 'rgba(255,225,130,0.7)'); g.addColorStop(0.5, 'rgba(255,190,70,0.3)'); g.addColorStop(1, 'rgba(255,170,40,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(u.x, cy, R * 0.85, R, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  // anillo que gira despacio
+  ctx.globalAlpha = 0.8 + 0.2 * pulse; ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2;
+  ctx.setLineDash([5 * u.scale, 3 * u.scale]); ctx.lineDashOffset = -t * 12;
+  ctx.beginPath(); ctx.ellipse(u.x, u.y, 11 * u.scale, 4.2 * u.scale, 0, 0, 7); ctx.stroke();
+  ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
+}
+function drawCaptainMotes(ctx, u) {
+  const t = performance.now() / 1000, s = FRAME * u.scale;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 9; i++) {
+    const ph = (t * 0.5 + i / 9 + u.id * 0.13) % 1;
+    const x = u.x + Math.sin(i * 2.4 + t * 1.7) * 9 * u.scale, y = u.y - ph * s * 1.1;
+    ctx.globalAlpha = Math.sin(ph * Math.PI); ctx.fillStyle = i % 3 ? '#ffd65a' : '#fff6c8';
+    const d = i % 3 ? 2 : 3; ctx.fillRect(Math.round(x), Math.round(y), d, d);
+  }
+  ctx.restore();
+}
+const DIRV = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+function drawUnit(ctx, u) {
+  const a = ANIM[u.state], set = sprites[u.type][u.state];
+  const img = u.flash > 0 ? set.flash : u.team === 'enemy' ? set.enemy : u.epic ? set.epic : set.ally;
+  let f = Math.floor(u.animT * a.fps);
+  f = u.state === 'attack' ? Math.min(f, a.cols - 1) : f % a.cols;
+  const s = FRAME * u.scale;
+  // juice: caída al colocarla, aplastamiento y retroceso al recibir un golpe, embestida al atacar, desplome al morir
+  let sx = 1, sy = 1, ox = 0, oy = 0, alpha = u.dead ? Math.max(0, 1 - u.deadT / 1.2) : 1;
+  if (u.spawnT != null && u.spawnT < 0.5) {
+    if (u.spawnT < 0.28) { const k = u.spawnT / 0.28; oy = -(1 - k * k) * 140 * SIZE; sx = 0.85; sy = 1.2; alpha = Math.min(1, k * 4); }
+    else { const q = (u.spawnT - 0.28) / 0.22, sq = Math.sin(q * Math.PI) * 0.35 * (1 - q * 0.5); sx = 1 + sq; sy = 1 - sq; }
+  }
+  if (u.hitT > 0) { const k = u.hitT / 0.18; sx *= 1 + 0.2 * k; sy *= 1 - 0.16 * k; ox += (u.kbx || 0) * 7 * SIZE * k; oy += (u.kby || 0) * 4 * SIZE * k; }
+  if (u.state === 'attack' && !u.ranged && !u.dead) {
+    const k = Math.sin(Math.min(1, u.animT * ANIM.attack.fps / ANIM.attack.cols) * Math.PI), v = DIRV[u.dir];
+    ox += v[0] * 6 * SIZE * k * (u.scale / 2); oy += v[1] * 4 * SIZE * k * (u.scale / 2);
+  }
+  if (u.dead) { const k = Math.min(1, u.deadT * 2.5); sy *= 1 - 0.45 * k; sx *= 1 + 0.25 * k; }
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(Math.round(u.x + ox), Math.round(u.y + oy)); ctx.scale(sx, sy);
+  ctx.drawImage(img, f * FRAME, ROW[u.dir] * FRAME, FRAME, FRAME, -s / 2, -s * SPRITE_FOOT, s, s);
+  ctx.restore();
+  if (u.captain && !u.boss && !u.dead) drawCaptainMotes(ctx, u);
+}
+function drawBars(ctx, u) {
+  if (u.dead || (u.spawnT != null && u.spawnT < 0.28)) return;
+  const s = FRAME * u.scale, top = u.y - s * (SPRITE_FOOT - SPRITE_HEAD) - 6 * UI_K - (unitDef(u.type).barLift || 0) * u.scale;
+  const bw = Math.round((u.boss ? 70 : 34) * UI_K), bh = UI_K < 1 ? 3 : 4;
+  const bx = Math.round(u.x - bw / 2), by = Math.round(top + (u.boss ? 4 : 2) * UI_K);
+  ctx.fillStyle = '#000a'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+  if (u.hpShow > u.hp) { ctx.fillStyle = u.hitT > 0 ? '#ffffff' : '#ffd86a'; ctx.fillRect(bx, by, bw * u.hpShow / u.maxHp, bh); }   // vida perdida que se vacía con retraso
+  ctx.fillStyle = u.team === 'ally' ? '#4cd964' : '#e8453c';
+  ctx.fillRect(bx, by, bw * u.hp / u.maxHp, bh);
+  if (u.owner) {
+    ctx.font = `bold ${Math.round((u.boss ? 13 : 11) * UI_K + 2)}px Segoe UI, sans-serif`; ctx.textAlign = 'center';
+    const label = `${u.captain && !u.boss ? '★ ' : ''}${u.epic ? '✦ ' : ''}${u.owner} · ${u.lvl}`;
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000c'; ctx.strokeText(label, u.x, by - 3);
+    ctx.fillStyle = u.boss ? '#ff9a7a' : u.player ? '#ffd86a' : u.epic ? '#d9b0ff' : '#ffffff';
+    ctx.fillText(label, u.x, by - 3);
+  }
+}
+function drawRemains(ctx, c) {                   // restos en el suelo (los levanta el Nigromante)
+  ctx.save(); ctx.globalAlpha = 0.75; ctx.strokeStyle = '#d8d2bc'; ctx.lineWidth = 1.5; const k = 5 * SIZE;
+  ctx.beginPath(); ctx.moveTo(c.x - k, c.y - k * 0.4); ctx.lineTo(c.x + k, c.y + k * 0.4); ctx.moveTo(c.x - k, c.y + k * 0.4); ctx.lineTo(c.x + k, c.y - k * 0.4); ctx.stroke();
+  ctx.fillStyle = '#e8e2cc'; ctx.beginPath(); ctx.arc(c.x + k * 1.3, c.y - k * 0.6, k * 0.55, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawFire(ctx, f, time) {                // suelo en llamas del Mago
+  const left = f.until - time, a = Math.min(1, left / 0.6);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+  g.addColorStop(0, `rgba(255,150,40,${0.55 * a})`); g.addColorStop(1, 'rgba(255,80,20,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.5, 0, 0, 7); ctx.fill();
+  for (let i = 0; i < 5; i++) {                  // llamitas
+    const ph = (time * 2.2 + i / 5 + f.seed) % 1, ang = i * 1.3 + f.seed;
+    const x = f.x + Math.cos(ang) * f.r * 0.55, y = f.y + Math.sin(ang) * f.r * 0.25 - ph * 8 * SIZE;
+    ctx.globalAlpha = a * (1 - ph); ctx.fillStyle = ph < 0.4 ? '#fff0a0' : '#ff8a2a';
+    ctx.fillRect(Math.round(x), Math.round(y), 2, 3);
+  }
+  ctx.restore();
+}
+function drawOrb(ctx, p, outer, inner, core, r) {
+  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(UI_K, UI_K);
+  ctx.globalAlpha = 0.35; ctx.fillStyle = outer; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = inner; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  ctx.fillStyle = core; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, r * 0.45, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawArrow(ctx, p) {
+  if (p.kind === 'heal') return drawOrb(ctx, p, '#5aff8a', '#8affaa', '#f0fff4', 4);
+  if (p.kind === 'fireball') return drawOrb(ctx, p, '#ff6a1a', '#ffaa3a', '#fff2b0', 4.5);
+  if (p.kind === 'spark') return drawOrb(ctx, p, '#ffcf4a', '#ffe08a', '#ffffff', 3);
+  if (p.kind === 'necro') return drawOrb(ctx, p, '#8a3aff', '#b07aff', '#d8ffd0', 5);
+  if (p.kind === 'bomb') {                       // bomba con mecha, en parábola
+    const lift = Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K;
+    ctx.save(); ctx.translate(p.x, p.y - lift); ctx.scale(UI_K, UI_K);
+    ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6a6a74'; ctx.fillRect(-3, -3, 2, 2);
+    ctx.fillStyle = Math.sin(performance.now() / 40) > 0 ? '#ffe070' : '#ff7a2a'; ctx.fillRect(2, -8, 3, 3);
+    ctx.restore(); return;
+  }
+  if (p.kind === 'fire') {                       // bola de fuego (Jinete sin cabeza)
+    const fl = Math.sin(performance.now() / 60) * 1.5;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
+    ctx.globalAlpha = 0.45; ctx.fillStyle = '#ff6a1a'; ctx.beginPath(); ctx.ellipse(-8, 0, 14 + fl, 7, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.arc(0, 0, 7 + fl * 0.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff0a0'; ctx.beginPath(); ctx.arc(1, 0, 3.5, 0, 7); ctx.fill();
+    ctx.restore(); return;
+  }
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
+  ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(6, 0); ctx.stroke();
+  ctx.fillStyle = '#d8d8d8'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(4, -3); ctx.lineTo(4, 3); ctx.fill();
+  ctx.fillStyle = '#f0f0f0'; ctx.fillRect(-13, -2, 4, 4);
+  ctx.restore();
+}
+
+// ---------- Nombres de NPC ----------
+const NPC_NAMES = ['PixelPanda', 'LunaGamer', 'ElTio_Fer', 'xXSombraXx', 'Cafecito', 'Rayo_MX', 'NachoQueso', 'ValeKawaii',
+  'DonPepe77', 'Kirito_ES', 'MagaRoja', 'TacoLoco', 'Brisa', 'ZetaPlay', 'Mr_Nube', 'Gatuno', 'Pulpo_Rey', 'Nerea_TV',
+  'Chispa', 'Lobo_Gris', 'Manchita', 'Turbo_Juan', 'Sir_Pan', 'Neko_Chan', 'ByteRunner', 'Orion', 'Kala', 'Quesadilla'];
+function npcName(raid) {
+  const used = new Set([...raid.roster.map(u => u.owner), ...(raid.npcs || []).map(n => n.name)]);
+  const free = NPC_NAMES.filter(n => !used.has(n));
+  return free.length ? pick(free) : 'Viewer' + randInt(100, 999);
+}

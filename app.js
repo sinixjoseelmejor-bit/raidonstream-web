@@ -1,0 +1,607 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — menú, lobby, economía, cofres y mejoras
+   ========================================================= */
+
+// ---------- Economía (valores iniciales, sin equilibrar) ----------
+const ECON = {
+  start: { coins: 150, keys: 3, potions: 0 },
+  slotsBase: 3,                       // raids a la vez
+  slotCost: [500, 1500],              // desbloquear el 4.º y el 5.º espacio
+  epicCost: 10,                       // pociones para desplegar una unidad épica
+  reward: {                           // al terminar una raid en la que colocaste unidad
+    win:  { keys: 2, coins: 30 },
+    lose: { keys: 1, coins: 10 },
+    mvp:  { keys: 1 },
+  },
+  shop: [
+    { id: 'key1',  name: '1 llave',     icon: 'llave', give: { keys: 1 },     cost: 50 },
+    { id: 'key5',  name: '5 llaves',    icon: 'llaves_manojo', give: { keys: 5 },     cost: 220 },
+    { id: 'pot10', name: '10 pociones', icon: 'pocion', give: { potions: 10 }, cost: 80 },
+    { id: 'pot50', name: '50 pociones', icon: 'pociones_caja', give: { potions: 50 }, cost: 350 },
+  ],
+  chests: {
+    madera: { name: 'Cofre de madera', keys: 1, color: '#9a6a3a', coins: [20, 40],   cards: [4, 8],   cardTypes: 1, potions: [0, 2] },
+    plata:  { name: 'Cofre de plata',  keys: 3, color: '#a9b4c2', coins: [60, 120],  cards: [12, 20], cardTypes: 2, potions: [2, 6] },
+    oro:    { name: 'Cofre de oro',    keys: 6, color: '#e2b23c', coins: [150, 300], cards: [30, 50], cardTypes: 3, potions: [6, 15] },
+  },
+  // Mejora estilo Clash Royale: cartas + monedas para pasar del nivel L al L+1
+  upgradeCards: L => Math.round(2 * Math.pow(L, 1.6)),
+  upgradeCoins: L => Math.round(10 * L * L),
+};
+
+const CAPTAINS = [
+  { captain: 'CapitanaNyx',  difficulty: 1,  maxPlayers: 10 },
+  { captain: 'Torvo_Live',   difficulty: 2,  maxPlayers: 12 },
+  { captain: 'LaReinaRoja',  difficulty: 3,  maxPlayers: 14 },
+  { captain: 'Brujo_Gamer',  difficulty: 5,  maxPlayers: 14 },
+  { captain: 'Halcón_TV',    difficulty: 7,  maxPlayers: 16 },
+  { captain: 'ElDragónGris', difficulty: 10, maxPlayers: 16 },
+];
+
+// ---------- Perfil ----------
+const SAVE_KEY = 'raidonstream_profile_v2';
+let P = loadProfile();
+function newProfile() {
+  return { name: 'Jugador', ...ECON.start, slots: ECON.slotsBase,
+    chars: Object.fromEntries(Object.keys(TYPES).map(t => [t, { level: 1, cards: 0, spec: null }])),
+    stats: { raids: 0, wins: 0, chests: 0 } };
+}
+function loadProfile() {
+  try {
+    const p = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; return p; }
+  } catch { /* perfil dañado: empezar de cero */ }
+  return newProfile();
+}
+function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); renderWallet(); }
+
+// ---------- Estado de sesión ----------
+const S = { screen: 'menu', raids: [], joined: [], current: null, pick: 'guerrero', epic: false, mouse: null, showCells: false };
+
+// ---------- Utilidades de UI ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(html, kind = '') {
+  const d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = html;
+  $('toasts').appendChild(d); setTimeout(() => d.classList.add('out'), 3800); setTimeout(() => d.remove(), 4300);
+  if (kind === 'err') Juice.sfx('error'); else if (kind === 'win') Juice.sfx('reveal');
+  return d;
+}
+function portrait(type, size = 64, epic = false) {
+  return `<canvas class="portrait" data-type="${type}" data-epic="${epic ? 1 : ''}" width="32" height="32" style="width:${size}px;height:${size}px"></canvas>`;
+}
+function animatePortraits() {
+  const f = Math.floor(performance.now() / 220) % 4;
+  document.querySelectorAll('canvas.portrait').forEach(c => {
+    const x = c.getContext('2d'); x.clearRect(0, 0, 32, 32);
+    x.drawImage(sprites[c.dataset.type].idle[c.dataset.epic ? 'epic' : 'ally'], f * FRAME, 0, FRAME, FRAME, 0, 0, 32, 32);
+  });
+}
+const fmtTime = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const PHASE = { prep: 'Preparación', battle: 'En batalla', result: 'Terminada' };
+
+// ---------- Navegación ----------
+function go(screen, quiet = false) {
+  const changed = S.screen !== screen;
+  S.screen = screen;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== 'scr-' + screen));
+  document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === screen));
+  ({ menu: renderMenu, lobby: renderLobby, raid: renderRaidScreen, personajes: renderChars, cofres: renderChests, tienda: renderShop,
+     mapas: renderMapScreen, campana: renderCampaign }[screen] || (() => {}))();
+  if (quiet) return;
+  // juice: la pantalla entra deslizándose y las tarjetas aparecen una tras otra
+  const el = $('scr-' + screen);
+  el.classList.remove('j-enter'); void el.offsetWidth; el.classList.add('j-enter');
+  setTimeout(() => el.classList.remove('j-enter'), 450);
+  el.querySelectorAll('.grid, .raidlist').forEach(Juice.stagger);
+  if (changed) Juice.sfx('whoosh');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+
+function renderWallet() {
+  if (!S.holdWallet) { Juice.countTo($('wCoins'), P.coins); Juice.countTo($('wKeys'), P.keys); Juice.countTo($('wPotions'), P.potions); }
+  $('wSlots').textContent = `${S.joined.length}/${P.slots}`;
+}
+
+// ---------- Menú principal ----------
+function renderMenu() {
+  $('playerName').value = P.name;
+  $('menuStats').textContent = `${P.stats.raids} raids · ${P.stats.wins} victorias · ${P.stats.chests} cofres abiertos`;
+  $('menuChars').innerHTML = Object.keys(TYPES).map(t => portrait(t, 80)).join('');
+  $('menuChars').querySelectorAll('canvas').forEach((c, i) => c.style.setProperty('--i', i));
+}
+$('menuChars').addEventListener('click', e => {
+  const c = e.target.closest('canvas'); if (!c) return;
+  c.classList.remove('jump'); void c.offsetWidth; c.classList.add('jump');
+  setTimeout(() => c.classList.remove('jump'), 560);
+  const r = c.getBoundingClientRect();
+  Juice.burst(r.left + r.width / 2, r.bottom - 6, { n: 10, colors: ['#c9b48a', '#8a7a5a'], speed: 140, gravity: 400, size: 4, life: 0.5, spread: 2, dir: -Math.PI / 2 });
+  setTimeout(() => Juice.burst(r.left + r.width / 2, r.top + 10, { n: 8, shape: 'star', speed: 180, gravity: 200, size: 7, life: 0.6 }), 220);
+  Juice.sfx('placeEpic');
+});
+const muteIcon = () => { $('muteBtn').innerHTML = ico(Juice.muted ? 'sonido_off' : 'sonido_on', 32); };
+$('muteBtn').onclick = () => { Juice.setMuted(!Juice.muted); muteIcon(); };
+muteIcon();
+(function embers() {
+  $('embers').innerHTML = Array.from({ length: 28 }, () => {
+    const d = 6 + Math.random() * 8;
+    return `<i style="left:${Math.random() * 100}%;--dx:${(Math.random() - 0.5) * 160}px;animation-duration:${d}s;animation-delay:${-Math.random() * d}s;` +
+      `width:${2 + Math.random() * 3}px;height:${2 + Math.random() * 3}px"></i>`;
+  }).join('');
+})();
+$('playerName').addEventListener('change', e => {
+  const v = e.target.value.trim().slice(0, 20);
+  if (!v) { e.target.value = P.name; return; }
+  if (S.raids.some(r => r.roster.some(u => u.player))) { toast('No puedes cambiar el nombre con unidades desplegadas.', 'err'); e.target.value = P.name; return; }
+  P.name = v; persist();
+});
+
+// ---------- Lobby ----------
+function renderLobby() {
+  $('slotInfo').innerHTML = `Estás en <b>${S.joined.length}/${P.slots}</b> raids` +
+    (P.slots < ECON.slotsBase + ECON.slotCost.length ? ` · <button class="btn tiny" data-go="tienda">Desbloquear más espacios</button>` : '');
+  $('raidList').innerHTML = S.raids.filter(r => !r.campaign).map(r => {
+    const joined = S.joined.includes(r.id);
+    const mine = r.roster.filter(u => u.player).length;
+    return `<div class="raidcard ${joined ? 'joined' : ''}" data-id="${r.id}">
+      <div class="rc-head"><b>${esc(r.captain)}</b><span class="diff">${'★'.repeat(Math.min(5, Math.ceil(r.difficulty / 2)))} nv.${r.difficulty}</span></div>
+      <div class="rc-cap">${portrait(r.captainType, 48)}<div>
+        <div class="phase ${r.phase}">${PHASE[r.phase]} · <span class="rc-time">${fmtTime(r.timer)}</span></div>
+        <div class="muted small rc-map">🗺 ${r.map.biomeName} · seed ${r.map.seed}</div>
+        <div class="muted"><span class="rc-players">${r.playerCount}</span>/${r.maxPlayers + 1} jugadores ${mine ? `· <b class="gold">tienes ${mine} unidad${mine > 1 ? 'es' : ''} aquí</b>` : ''}</div>
+      </div></div>
+      <div class="rc-actions">${joined
+        ? `<button class="btn primary" data-open="${r.id}">Ver raid</button><button class="btn" data-leave="${r.id}">Salir</button>`
+        : `<button class="btn primary" data-join="${r.id}">Unirse</button>`}</div>
+    </div>`;
+  }).join('');
+  renderWallet();
+}
+function tickLobby() {
+  document.querySelectorAll('.raidcard').forEach(card => {
+    const r = S.raids.find(x => x.id === +card.dataset.id);
+    card.querySelector('.rc-time').textContent = fmtTime(r.timer);
+    card.querySelector('.rc-players').textContent = r.playerCount;
+    card.querySelector('.rc-map').textContent = `🗺 ${r.map.biomeName} · seed ${r.map.seed}`;
+    const ph = card.querySelector('.phase'); ph.className = 'phase ' + r.phase; ph.firstChild.textContent = PHASE[r.phase] + ' · ';
+  });
+}
+$('raidList').addEventListener('click', e => {
+  const j = e.target.closest('[data-join]'), o = e.target.closest('[data-open]'), l = e.target.closest('[data-leave]');
+  if (j) joinRaid(+j.dataset.join);
+  if (o) openRaid(+o.dataset.open);
+  if (l) leaveRaid(+l.dataset.leave);
+});
+function joinRaid(id) {
+  if (S.joined.includes(id)) return openRaid(id);
+  if (S.joined.length >= P.slots) { toast(`Ya estás en ${P.slots} raids. Sal de una o desbloquea más espacios en la tienda.`, 'err'); return; }
+  S.joined.push(id); renderWallet();
+  Juice.burstEl(document.querySelector(`[data-join="${id}"]`), { n: 26, colors: 'blue', speed: 320 }); Juice.sfx('buff');
+  openRaid(id);
+}
+function leaveRaid(id) {
+  const r = S.raids.find(x => x.id === id);
+  if (r.roster.some(u => u.player) && r.phase !== 'result') { toast('Tienes unidades en esta raid; espera a que termine para salir.', 'err'); return; }
+  S.joined = S.joined.filter(x => x !== id);
+  if (S.current === id) S.current = null;
+  renderWallet();
+  if (S.screen === 'raid') S.joined.length ? openRaid(S.joined[0]) : go('lobby'); else renderLobby();
+}
+function openRaid(id) { S.current = id; go('raid'); }
+
+// ---------- Pantalla de raid ----------
+const canvas = $('game'), ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const curRaid = () => S.raids.find(r => r.id === S.current);
+
+function renderRaidScreen() {
+  const r = curRaid();
+  if (!r) { go('lobby'); return; }
+  const camp = !!r.campaign;
+  document.querySelectorAll('.only-camp').forEach(el => el.classList.toggle('hidden', !camp));
+  document.querySelectorAll('.only-online').forEach(el => el.classList.toggle('hidden', camp));
+  $('raidTabs').innerHTML = camp
+    ? `<button class="tab active">🗺 Campaña · ${esc(r.campaign.title)} <small class="tab-phase" data-id="camp"></small></button>`
+    : S.joined.map(id => {
+    const x = S.raids.find(q => q.id === id);
+    return `<button class="tab ${id === S.current ? 'active' : ''}" data-open="${id}">${esc(x.captain)} <small class="tab-phase" data-id="${id}"></small></button>`;
+  }).join('') + (S.joined.length < P.slots ? `<button class="tab add" data-go="lobby">+ Unirse a otra raid</button>` : '');
+  $('rsCaptain').textContent = camp ? r.campaign.title : `Raid de ${r.captain}`;
+  $('rsInfo').textContent = camp ? `Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: 1 Capitán + ${CAMPAIGN_SQUAD - 1} normales`
+    : `Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidades al entrar, +1 cada ${VIEWER_EVERY / 60} min`;
+  $('rsCells').checked = S.showCells;
+  $('rsPick').innerHTML = Object.keys(TYPES).map(t => `
+    <div class="pickcard ${S.pick === t ? 'sel' : ''} ${camp && r.roster.some(u => u.player && u.type === t) ? 'used' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
+      <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>nv.${P.chars[t].level}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
+  $('rsEpic').checked = S.epic;
+  $('rsEpicLabel').textContent = `Épica (${ECON.epicCost} 🧪 · tienes ${P.potions})`;
+  tickRaidSide();
+}
+// ¿Puede el jugador colocar otra unidad en esta raid?
+function canPlace(r) {
+  if (!r || r.phase !== 'prep') return false;
+  if (r.campaign) return r.roster.filter(u => u.player).length < CAMPAIGN_SQUAD;
+  return r.canPlaceMore(P.name);
+}
+function tickRaidSide() {
+  const r = curRaid(); if (!r) return;
+  let msg;
+  if (r.campaign) {
+    const placed = r.roster.filter(u => u.player);
+    if (r.phase === 'prep') msg = (!campCaptainPlaced(r)
+      ? `Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.`
+      : placed.length >= CAMPAIGN_SQUAD ? `Escuadra completa.`
+      : `Coloca hasta ${CAMPAIGN_SQUAD - placed.length} personaje${CAMPAIGN_SQUAD - placed.length === 1 ? '' : 's'} más (stats normales; <b>épicos</b> si pagas pociones).`) +
+      ` Llevas ${placed.length}/${CAMPAIGN_SQUAD}. La batalla empieza en ${fmtTime(r.timer)}.`;
+    else if (r.phase === 'battle') msg = `⚔ Tus unidades vivas: ${placed.filter(u => !u.dead).length}/${placed.length}`;
+    else msg = r.result.win ? '🏆 ¡Nivel superado! Vuelve al mapa para elegir el siguiente.' : '💀 Derrota. Vuelve al mapa para reintentarlo.';
+    $('rsStatus').innerHTML = msg;
+    $('rsPlayers').textContent = `${r.playerCount}`;
+    $('rsAuto').disabled = !canPlace(r);
+    $('rsStart').disabled = r.phase !== 'prep' || !placed.length;
+    $('rsBack').textContent = r.phase === 'result' ? '🗺 Volver al mapa de campaña' : '🏳 Abandonar y volver al mapa';
+    document.querySelectorAll('.tab-phase').forEach(el => { el.textContent = `${PHASE[r.phase]} ${fmtTime(r.timer)}`; el.className = 'tab-phase ' + r.phase; });
+    return;
+  }
+  const all = r.roster.filter(u => u.player);
+  if (r.phase === 'prep') {
+    const n = all.length, free = r.unitQuota(P.name) - n;
+    msg = !n ? `Elige un personaje y haz clic en la <b>zona azul</b>. Puedes colocar <b>${VIEWER_FIRST} unidades</b> ahora y después <b>1 más cada ${VIEWER_EVERY / 60} min</b>.`
+      : free > 0 ? `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. <b>Puedes colocar ${free} más</b>.`
+      : `✔ Llevas ${n} unidad${n > 1 ? 'es' : ''}. Siguiente unidad en <b>${fmtTime(r.nextUnitIn(P.name))}</b>.`;
+    if (!n && r.viewerCount >= r.maxPlayers) msg = 'La raid está llena: ya hay ' + r.maxPlayers + ' viewers.';
+    msg += r.prepElapsed < LAUNCH_MIN
+      ? `<br><span class="muted">El streamer podrá lanzar la raid dentro de ${fmtTime(LAUNCH_MIN - r.prepElapsed)}; si no, empieza sola en ${fmtTime(r.timer)}.</span>`
+      : `<br><span class="muted">El streamer puede lanzar la raid en cualquier momento (como tarde en ${fmtTime(r.timer)}).</span>`;
+  }
+  else if (r.phase === 'battle') {
+    const alive = all.filter(u => !u.dead);
+    msg = !all.length ? 'La batalla está en curso. Podrás colocar unidades en la siguiente raid.'
+      : !alive.length ? '💀 Todas tus unidades han caído. Ánimo al resto.'
+      : `⚔ Tus unidades vivas: ${alive.length}/${all.length} · ${fmt(all.reduce((a, u) => a + u.dmg, 0))} de daño`;
+  }
+  else msg = (r.result.win ? '🏆 ¡Victoria!' : '💀 Derrota.') + ` Siguiente raid en ${fmtTime(r.timer)}.`;
+  $('rsStatus').innerHTML = msg;
+  $('rsPlayers').textContent = `${r.playerCount}/${r.maxPlayers + 1}`;
+  $('rsAuto').disabled = !canPlace(r);
+  document.querySelectorAll('.tab-phase').forEach(el => {
+    const x = S.raids.find(q => q.id === +el.dataset.id);
+    el.textContent = `${PHASE[x.phase]} ${fmtTime(x.timer)}`; el.className = 'tab-phase ' + x.phase;
+  });
+}
+$('raidTabs').addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) openRaid(+o.dataset.open); });
+$('rsPick').addEventListener('click', e => { const c = e.target.closest('[data-pick]'); if (c) { S.pick = c.dataset.pick; renderRaidScreen(); } });
+$('rsEpic').addEventListener('change', e => {
+  S.epic = e.target.checked; renderRaidScreen();
+  if (S.epic) { Juice.burstEl($('rsEpic'), { n: 18, colors: 'purple', shape: 'star', speed: 200, gravity: 200, size: 7 }); Juice.sfx('placeEpic'); }
+});
+$('rsLeave').onclick = () => leaveRaid(S.current);
+$('rsStart').onclick = () => { const r = curRaid(); if (r && r.campaign) { r.startBattle(); tickRaidSide(); } };
+$('rsBack').onclick = () => {
+  const r = curRaid(); if (!r || !r.campaign) return;
+  if (r.phase !== 'result' && !confirm('¿Abandonar este nivel? No recibirás la recompensa.')) return;
+  leaveCampaignRaid();
+};
+$('rsCells').addEventListener('change', e => { S.showCells = e.target.checked; });
+$('rsAuto').onclick = () => placeMine(null, null);
+
+const campCaptainPlaced = r => r.roster.some(u => u.player && u.captain);
+function placeMine(x, y) {
+  const r = curRaid(); if (!r) return;
+  if (S.epic && P.potions < ECON.epicCost) { toast(`Necesitas ${ECON.epicCost} pociones para una unidad épica.`, 'err'); Juice.shake($('wPotions').parentNode); return; }
+  const c = P.chars[S.pick];
+  if (r.campaign) {
+    // tu primera unidad es tu Capitán (la única con stats de capitán); las demás, normales o épicas con pociones
+    const captain = !campCaptainPlaced(r), epic = S.epic && !captain;
+    const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, captain, epic, player: true });
+    if (err) { toast(esc(err), 'err'); return; }
+    if (epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
+    Juice.bump($('rsStatus')); $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
+    // pasar automáticamente al siguiente personaje sin colocar
+    const next = Object.keys(TYPES).find(t => !r.roster.some(u => u.player && u.type === t));
+    if (next) S.pick = next;
+    renderRaidScreen(); return;
+  }
+  const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, epic: S.epic, player: true });
+  if (err) { toast(esc(err), 'err'); return; }
+  if (S.epic) { P.potions -= ECON.epicCost; S.epic = false; persist(); renderRaidScreen(); }
+  tickRaidSide();
+  $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
+  if (S.screen === 'lobby') renderLobby();
+}
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  const scale = Math.min(r.width / W, r.height / H);
+  const ox = (r.width - W * scale) / 2, oy = (r.height - H * scale) / 2;
+  return { x: (e.clientX - r.left - ox) / scale, y: (e.clientY - r.top - oy) / scale };
+}
+canvas.addEventListener('mousemove', e => { S.mouse = canvasPos(e); });
+canvas.addEventListener('mouseleave', () => { S.mouse = null; });
+canvas.addEventListener('click', e => {
+  const r = curRaid(); if (!canPlace(r)) return;
+  const p = canvasPos(e); placeMine(p.x, p.y);
+});
+
+// Recompensas al terminar una raid
+function onRaidEnd(r, win) {
+  if (r.campaign) { onCampaignEnd(r, win); if (S.screen === 'raid') renderRaidScreen(); return; }
+  if (!r.roster.some(u => u.player)) return;
+  const rw = win ? ECON.reward.win : ECON.reward.lose;
+  let keys = rw.keys, coins = rw.coins;
+  const mvp = r.result.mvp === P.name;
+  if (mvp) keys += ECON.reward.mvp.keys;
+  P.keys += keys; P.coins += coins; P.stats.raids++; if (win) P.stats.wins++;
+  const t = toast(`<b>${win ? '🏆 Victoria' : '💀 Derrota'}</b> en la raid de ${esc(r.captain)}${mvp ? ' · 👑 ¡Fuiste el MVP!' : ''}<br>+${keys} 🔑 · +${coins} 🪙`, win ? 'win' : '');
+  flyRewards(t, { keys, coins });
+  persist();
+  if (S.screen === 'raid') renderRaidScreen();
+}
+
+// ---------- Personajes ----------
+function charStats(t, lvl) { const s = UNIT_STATS[t]; return { hp: s.viewerHp[lvl - 1], dmg: s.viewerDmg[lvl - 1] }; }
+function renderChars() {
+  $('charList').innerHTML = Object.keys(TYPES).map(t => {
+    const c = P.chars[t], b = TYPES[t], st = charStats(t, c.level);
+    const max = c.level >= MAX_LEVEL;
+    const need = ECON.upgradeCards(c.level), cost = ECON.upgradeCoins(c.level);
+    const nx = max ? null : charStats(t, c.level + 1);
+    const ready = !max && c.cards >= need;
+    const specs = !SPECS[t] ? '' : c.level >= 20 ? `<div class="specs"><div class="muted">Especialización:</div>${Object.entries(SPECS[t]).map(([k, s]) =>
+      `<button class="btn tiny ${c.spec === k ? 'primary' : ''}" data-spec="${t}:${k}" title="${esc(s.desc)}">${s.name}</button>`).join('')}</div>`
+      : `<div class="muted small">Especialización al nivel 20</div>`;
+    return `<div class="charcard">
+      <div class="lvl">Nivel ${c.level}</div>
+      ${portrait(t, 112)}
+      <h3>${b.name}</h3><div class="small" style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name}</div>
+      <div class="muted">${b.desc} · ${b.ability}</div>${b.info ? `<div class="muted small info">${b.info}</div>` : ''}
+      <div class="bar ${ready ? 'ready' : ''}"><div style="width:${max ? 100 : Math.min(100, c.cards / need * 100)}%"></div>
+        <span>${max ? 'MÁX' : `${c.cards}/${need} cartas`}</span></div>
+      <table class="stats">
+        <tr><td>❤ Vida</td><td>${st.hp}</td><td class="up">${nx ? '→ ' + nx.hp : ''}</td></tr>
+        <tr><td>${b.heal ? '✚ Curación' : ico('stat_dano') + ' Daño'}</td><td>${st.dmg}</td><td class="up">${nx ? '→ ' + nx.dmg : ''}</td></tr>
+        <tr><td>⏱ Ataques/s</td><td>${b.atkSpeed}</td><td></td></tr>
+        <tr><td>🎯 Alcance</td><td>${b.range}</td><td></td></tr>
+      </table>
+      <button class="btn primary" data-upgrade="${t}" ${ready && P.coins >= cost ? '' : 'disabled'} ${ready && P.coins < cost ? 'title="Te faltan monedas"' : ''}>
+        ${max ? 'Nivel máximo' : `Mejorar · ${cost} 🪙`}</button>
+      ${specs}
+    </div>`;
+  }).join('');
+}
+$('charList').addEventListener('click', e => {
+  const u = e.target.closest('[data-upgrade]'), s = e.target.closest('[data-spec]');
+  if (u) {
+    const t = u.dataset.upgrade, c = P.chars[t];
+    const need = ECON.upgradeCards(c.level), cost = ECON.upgradeCoins(c.level);
+    if (c.level >= MAX_LEVEL || c.cards < need || P.coins < cost) return;
+    c.cards -= need; P.coins -= cost; c.level++; persist();
+    renderChars();
+    const card = $('charList').querySelector(`[data-upgrade="${t}"]`).closest('.charcard');
+    card.classList.add('leveled');
+    Juice.burstEl(card, { n: 50, speed: 520, shape: 'star', size: 9 }); Juice.burstEl(card, { n: 30, colors: 'confetti', speed: 420 });
+    Juice.confetti(90); Juice.sfx('levelUp');
+    Juice.banner(`¡Nivel ${c.level}!`, `${TYPES[t].name}${c.level === 20 ? ' · ¡elige especialización!' : ''}`, 'gold', portrait(t, 128));
+    animatePortraits();
+  }
+  if (s) {
+    const [t, k] = s.dataset.spec.split(':'); P.chars[t].spec = k; persist(); renderChars();
+    Juice.burstEl($('charList').querySelector(`[data-spec="${t}:${k}"]`), { n: 30, colors: 'purple', shape: 'star', speed: 300, size: 8 });
+    Juice.sfx('revealBig');
+  }
+});
+
+// ---------- Cofres ----------
+function chestArt(key, size = 128) {
+  const c = ECON.chests[key];
+  return `<div class="chest" style="--c:${c.color};--s:${size}px"><img class="closed" src="${UI_DIR}cofre_${key}.png" alt="" draggable="false">` +
+    `<img class="opened" src="${UI_DIR}cofre_${key}_abierto.png" alt="" draggable="false"></div>`;
+}
+function renderChests() {
+  $('chestList').innerHTML = Object.entries(ECON.chests).map(([k, c]) => `
+    <div class="chestcard ${P.keys >= c.keys ? 'can' : ''}" style="--c:${c.color}">${chestArt(k)}<h3>${c.name}</h3>
+      <div class="muted small">${c.coins[0]}–${c.coins[1]} 🪙 · ${c.cards[0]}–${c.cards[1]} cartas (${c.cardTypes} personaje${c.cardTypes > 1 ? 's' : ''}) · ${c.potions[0]}–${c.potions[1]} 🧪</div>
+      <button class="btn primary" data-chest="${k}" ${P.keys >= c.keys ? '' : 'disabled'}>Abrir · ${c.keys} 🔑</button>
+    </div>`).join('');
+}
+$('chestList').addEventListener('click', e => { const b = e.target.closest('[data-chest]'); if (b) openChest(b.dataset.chest); });
+
+function rollChest(key) {
+  const c = ECON.chests[key];
+  const items = [];
+  const coins = randInt(...c.coins); items.push({ icon: '🪙', img: 'moneda', text: `+${coins} monedas`, apply: () => P.coins += coins });
+  const types = Object.keys(TYPES).sort(() => Math.random() - 0.5).slice(0, c.cardTypes);
+  let total = randInt(...c.cards);
+  types.forEach((t, i) => {
+    const n = i === types.length - 1 ? total : randInt(1, Math.max(1, total - (types.length - i - 1)));
+    total -= n;
+    items.push({ type: t, text: `+${n} cartas de ${TYPES[t].name}`, apply: () => P.chars[t].cards += n });
+  });
+  const pots = randInt(...c.potions);
+  if (pots > 0) items.push({ icon: '🧪', img: 'pocion', text: `+${pots} pociones`, apply: () => P.potions += pots });
+  return items;
+}
+function openChest(key, free = false) {
+  const c = ECON.chests[key];
+  if (!free && P.keys < c.keys) { toast('No tienes suficientes llaves.', 'err'); return; }
+  if (!free) P.keys -= c.keys;
+  P.stats.chests++;
+  const items = rollChest(key);
+  renderWallet();                       // las llaves gastadas bajan ya
+  S.holdWallet = true;                  // lo ganado se suma al cerrar, cuando los iconos llegan a la cartera
+  items.forEach(i => i.apply()); persist();
+  let step = -1, busy = false;
+  const box = $('modalBox');
+  const rarityOf = it => it.type ? RARITY[TYPES[it.type].rarity] : null;
+  const show = () => {
+    if (step === -1) {
+      box.innerHTML = `<h2>${c.name}</h2><div class="chest-stage"><div class="rays" style="--rc:${c.color}"></div><div class="chest-glow"></div>${chestArt(key, 192)}</div>
+        <p class="muted tap-hint">Toca para abrir</p>`;
+      setTimeout(() => { Juice.sfx('chestHit'); const st = box.querySelector('.chest-stage'); if (st && !busy) st.classList.add('idle'); }, 420);
+    } else if (step < items.length) {
+      const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : '#f3c45a';
+      box.innerHTML = `<h2>${c.name}</h2><div class="reward pop"><div class="rays" style="--rc:${rc}"></div>
+        ${it.type ? portrait(it.type, 128) : `<div class="big-icon">${ico(it.img, 128)}</div>`}
+        ${rar ? `<div class="reward-rarity" style="color:${rar.color}">${rar.name}</div>` : ''}
+        <div class="reward-text">${it.text}</div></div><p class="muted tap-hint">${items.length - step - 1} restantes · toca para continuar</p>`;
+      animatePortraits();
+      const rare = rar && rar.weight <= 2;
+      Juice.sfx(rare ? 'revealBig' : it.type ? 'card' : it.icon === '🪙' ? 'coin' : it.icon === '🧪' ? 'potion' : 'reveal');
+      setTimeout(() => {
+        const el = box.querySelector('.reward canvas, .reward .big-icon');
+        Juice.burstEl(el, { n: rare ? 60 : 30, colors: [rc, '#ffffff', rc], shape: rare ? 'star' : 'sq', speed: rare ? 520 : 360, size: rare ? 9 : 6 });
+        if (rare) Juice.shake(box);
+      }, 260);
+    } else {
+      box.innerHTML = `<h2>¡Recompensas!</h2><ul class="reward-list">${items.map((i, n) =>
+        `<li style="--i:${n}">${i.type ? portrait(i.type, 40) : `<span class="mid-icon">${ico(i.img, 32)}</span>`} ${i.text}</li>`).join('')}</ul>
+        <button class="btn primary" id="modalClose">¡Genial!</button>`;
+      animatePortraits();
+      Juice.sfx('buy');
+      $('modalClose').onclick = ev => {
+        ev.stopPropagation();
+        const from = $('modalClose');
+        flyRewards(from, { coins: items.filter(i => i.icon === '🪙').length ? 1 : 0, potions: items.some(i => i.icon === '🧪') ? 1 : 0 }, true);
+        closeModal();
+      };
+    }
+  };
+  box.onclick = () => {
+    if (busy) return;
+    if (step === -1) {                  // el cofre se carga de luz y estalla
+      busy = true;
+      const stage = box.querySelector('.chest-stage');
+      stage.classList.remove('idle'); stage.classList.add('charging'); Juice.sfx('charge');
+      setTimeout(() => {
+        stage.classList.remove('charging'); stage.classList.add('open');
+        Juice.sfx('chestOpen'); Juice.shake(box);
+        Juice.burstEl(stage, { n: 70, speed: 700, shape: 'star', size: 10 });
+        Juice.burstEl(stage, { n: 40, colors: [c.color, '#ffffff', '#ffe07a'], speed: 500 });
+      }, 750);
+      setTimeout(() => { busy = false; step++; show(); }, 1150);
+      return;
+    }
+    if (step < items.length) { step++; show(); }
+  };
+  $('modal').classList.remove('hidden');
+  show();
+}
+function closeModal() {
+  $('modal').classList.add('hidden'); $('modalBox').onclick = null;
+  go(S.screen, true);
+  setTimeout(() => { S.holdWallet = false; renderWallet(); }, 450);
+}
+/** Iconos de recompensa que vuelan desde `from` a la cartera. `held`: la cartera ya estaba retenida. */
+function flyRewards(from, { coins = 0, keys = 0, potions = 0 }, held = false) {
+  if (!held) S.holdWallet = true;
+  if (coins) Juice.flyTo(from, 'wCoins', 'moneda', Math.ceil(Math.min(10, 3 + coins / 15)));
+  if (keys) Juice.flyTo(from, 'wKeys', 'llave', Math.min(8, keys * 2), { delay: 120 });
+  if (potions) Juice.flyTo(from, 'wPotions', 'pocion', Math.min(8, 2 + potions / 2), { delay: 240 });
+  if (!held) setTimeout(() => { S.holdWallet = false; renderWallet(); }, 550);
+}
+
+// ---------- Tienda ----------
+function renderShop() {
+  const nextSlot = P.slots - ECON.slotsBase;
+  const slotItem = nextSlot < ECON.slotCost.length
+    ? `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>Espacio de raid ${P.slots + 1}</h3>
+        <div class="muted small">Participa en ${P.slots + 1} raids a la vez</div>
+        <button class="btn primary" data-slot ${P.coins >= ECON.slotCost[nextSlot] ? '' : 'disabled'}>${ECON.slotCost[nextSlot]} 🪙</button></div>`
+    : `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>Espacios de raid</h3><div class="muted small">¡Tienes el máximo (${P.slots})!</div></div>`;
+  $('shopList').innerHTML = slotItem + ECON.shop.map(it => `
+    <div class="shopcard"><div class="big-icon">${ico(it.icon, 96)}</div><h3>${it.name}</h3>
+      <button class="btn primary" data-buy="${it.id}" ${P.coins >= it.cost ? '' : 'disabled'}>${it.cost} 🪙</button></div>`).join('');
+}
+$('shopList').addEventListener('click', e => {
+  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]');
+  if (b) {
+    const it = ECON.shop.find(x => x.id === b.dataset.buy);
+    if (P.coins < it.cost) return;
+    P.coins -= it.cost; renderWallet();
+    for (const k in it.give) P[k] += it.give[k];
+    Juice.burstEl(b, { n: 24, speed: 300 }); Juice.sfx('buy'); Juice.bump(b.closest('.shopcard'));
+    flyRewards(b, it.give);
+    persist(); renderShop();
+  }
+  if (s) {
+    const cost = ECON.slotCost[P.slots - ECON.slotsBase];
+    if (cost == null || P.coins < cost) return;
+    P.coins -= cost; P.slots++; persist(); renderShop();
+    Juice.sfx('levelUp'); Juice.confetti(70);
+    Juice.banner(`¡${P.slots} raids a la vez!`, 'Nuevo espacio de raid desbloqueado', 'gold', ico('espacio_raid', 144));
+  }
+});
+$('resetBtn').onclick = () => {
+  if (!confirm('¿Borrar todo tu progreso (monedas, llaves, pociones y niveles)?')) return;
+  P = newProfile(); persist(); go('menu');
+};
+
+// ---------- Generador de mapas ----------
+const MG = { map: null, cells: false };
+const mapCanvas = $('mapCanvas'), mctx = mapCanvas.getContext('2d');
+mctx.imageSmoothingEnabled = false;
+function renderMapScreen() {
+  $('mgBiome').innerHTML = `<option value="">Aleatorio</option>` +
+    Object.entries(BIOMES).map(([k, b]) => `<option value="${k}">${b.name}</option>`).join('');
+  $('mgBiome').value = MG.biome || '';
+  $('mgOrient').innerHTML = `<option value="">Según la seed</option>` +
+    Object.entries(ORIENTS).map(([k, o]) => `<option value="${k}">${o.name}</option>`).join('');
+  $('mgOrient').value = MG.orient || '';
+  if (!MG.map) newMapSeed(); else drawMapPreview();
+}
+function newMapSeed() { $('mgSeed').value = randInt(1, 999999); buildPreview(); }
+function buildPreview() {
+  const seed = parseInt($('mgSeed').value, 10) || 1;
+  MG.biome = $('mgBiome').value;
+  MG.orient = $('mgOrient').value;
+  MG.map = generateMap(seed, MG.biome || null, MG.orient || null);
+  $('mgInfo').innerHTML = `<b>${MG.map.biomeName}</b> · seed ${MG.map.seed}<ul>${MG.map.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
+  drawMapPreview();
+}
+function drawMapPreview() {
+  const m = MG.map;
+  mctx.drawImage(m.canvas, 0, 0);
+  if (MG.cells) drawCellOverlay(mctx, m);
+  drawZones(mctx, m);
+  [...m.solids].sort((a, b) => a.base - b.base).forEach(s => drawSolid(mctx, s));
+}
+$('mgRandom').onclick = newMapSeed;
+$('mgSeed').addEventListener('change', buildPreview);
+$('mgBiome').addEventListener('change', buildPreview);
+$('mgOrient').addEventListener('change', buildPreview);
+$('mgCells').addEventListener('change', e => { MG.cells = e.target.checked; drawMapPreview(); });
+$('mgLegend').innerHTML = Object.values(CELL_INFO).map(c => `<li><span class="sw" style="background:${c.color}"></span>${c.name}</li>`).join('');
+
+// ---------- Bucle principal ----------
+let last = performance.now(), uiT = 0;
+function loop(now) {
+  let dt = Math.min(2, (now - last) / 1000); last = now;
+  while (dt > 0) { const step = Math.min(dt, 1 / 30); S.raids.forEach(r => r.update(step)); dt -= step; }
+  if (S.screen === 'raid') {
+    const r = curRaid();
+    if (r) r.draw(ctx, S.mouse && canPlace(r) ? { ...S.mouse, type: S.pick, epic: S.epic && !(r.campaign && !campCaptainPlaced(r)) } : null, S.showCells);
+  }
+  uiT += 1;
+  if (uiT % 10 === 0) {
+    animatePortraits();
+    if (S.screen === 'lobby') tickLobby();
+    if (S.screen === 'raid') tickRaidSide();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- Inicio ----------
+(async function init() {
+  try { await Promise.all([loadSprites(), loadMapAssets()]); }
+  catch (err) { document.body.innerHTML = `<p style="padding:20px">⚠ ${esc(err.message)}. Abre el juego con un servidor local (ver README).</p>`; return; }
+  S.raids = CAPTAINS.map((c, i) => {
+    const r = new Raid({ id: i + 1, ...c });
+    r.advancePrep(rand(0, r.launchAt - 60));  // que no empiecen todas a la vez
+    r.onEnd = onRaidEnd;
+    return r;
+  });
+  Juice.isVisible = r => S.screen === 'raid' && S.current === r.id;
+  renderWallet();
+  go('menu');
+  requestAnimationFrame(loop);
+})();

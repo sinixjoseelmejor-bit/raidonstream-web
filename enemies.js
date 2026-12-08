@@ -1,0 +1,90 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — enemigos y jefes de campaña
+   Estadísticas tomadas del Excel de enemigos (Excel de diseño).
+   El Excel solo da los niveles 1, 5, 10, 20 y 30: los intermedios se interpolan en línea recta.
+   Sprites: personajes/enemigos/<id>/<id>_<anim>.png, dibujados por tools/gen_enemies.py.
+   `sprite` + `tint` solo se usan si falta la hoja (la de un personaje, teñida).
+   ========================================================= */
+
+const ENEMY_LEVELS = [1, 5, 10, 20, 30];
+
+// Campos: role (melee/ranged/armored/assassin), atkSpeed (ataques/s), moveSpeed, range (casillas),
+// targetRange (casillas en las que busca su objetivo preferido), priority (roles que prefiere atacar),
+// hp / dmg en los niveles de ENEMY_LEVELS. Fuente: nombre de la fila del Excel.
+const ENEMY_DEFS = {
+  // ---- enemigos ----
+  barbaro: { name: 'Bárbaro orco', desc: 'Cuerpo a cuerpo', role: 'melee', src: 'Orc Barbarian',
+    atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0, priority: [],
+    hp: [14, 24, 49, 66, 190], dmg: [6, 10, 21, 28, 80],
+    sprite: 'guerrero', tint: '#2f8a2a', alpha: 0.5 },
+  arquero_goblin: { name: 'Arquero goblin', desc: 'A distancia', role: 'ranged', src: 'Goblin Archer', ranged: true,
+    atkSpeed: 0.5, moveSpeed: 1, range: 7, targetRange: 7, priority: [],
+    hp: [4, 7, 14, 19, 50], dmg: [2, 3, 7, 9, 27],
+    sprite: 'arquero', tint: '#8aa81e', alpha: 0.5 },
+  esqueleto: { name: 'Esqueleto blindado', undead: true, desc: 'Tanque lento', role: 'armored', src: 'Skeleton Tank',
+    atkSpeed: 1, moveSpeed: 0.75, range: 1, targetRange: 0, priority: [],
+    hp: [40, 70, 141, 189, 500], dmg: [1, 2, 4, 5, 14],
+    sprite: 'caballero', tint: '#e8e2c8', alpha: 0.55 },
+  picaro: { name: 'Pícaro goblin', desc: 'Asesino: rápido, va a por los arqueros', role: 'assassin', src: 'Goblin Rogue',
+    atkSpeed: 1, moveSpeed: 2.5, range: 1, targetRange: 12, priority: ['ranged'],
+    hp: [4, 7, 14, 19, 50], dmg: [8, 14, 28, 38, 200],
+    sprite: 'guerrero', tint: '#4a2a6a', alpha: 0.55 },
+
+  // ---- enemigos con las tablas completas del Excel de unidades (xl = clave de XL_STATS en stats.js) ----
+  // (las mecánicas siguen las descripciones del Excel de unidades v2, con nombres y textos propios)
+  chaman: { name: 'Chamán goblin', desc: 'Apoyo: cura a un enemigo herido y a los que tiene a 2 casillas', role: 'support', src: 'Healer', xl: 'chaman',
+    atkSpeed: 0.2, moveSpeed: 1.3, range: 3, targetRange: 30, priority: ['armored', 'melee', 'ranged', 'support'],
+    heal: true, healRadius: 2, ranged: true, projectile: 'heal',
+    sprite: 'arquero', tint: '#5a8a2a', alpha: 0.5 },
+  bombardero_goblin: { name: 'Bombardero goblin', desc: 'A distancia: bombas que dañan a todos a 2 casillas', role: 'ranged', src: 'Bomber', xl: 'bombardero_goblin',
+    atkSpeed: 0.5, moveSpeed: 1, range: 3, targetRange: 4, priority: ['armored', 'melee', 'ranged'], ranged: true, projectile: 'bomb', splash: 2,
+    bonusVs: { melee: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    sprite: 'arquero', tint: '#7a6a2a', alpha: 0.5 },
+  berserker_orco: { name: 'Berserker orco', desc: 'Cuerpo a cuerpo: da más daño a sus aliados cuerpo a cuerpo a 2 casillas', role: 'melee', src: 'Berserker', xl: 'berserker_orco',
+    atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2, priority: ['armored'],
+    meleeAura: { r: 2, pct: [0.1, 0.2, 0.3, 0.4, 0.5] }, bonusVs: { armored: [0.1, 0.2, 0.3, 0.4, 0.4] },
+    sprite: 'guerrero', tint: '#8a2a1a', alpha: 0.5 },
+  siervo: { name: 'Siervo esqueleto', desc: 'Levantado de los restos por el Nigromante', role: 'melee', undead: true, src: 'Skeleton Warrior Thrall', xl: 'siervo',
+    atkSpeed: 1, moveSpeed: 0.75, range: 1, targetRange: 0, priority: [],
+    sprite: 'guerrero', tint: '#e8e2c8', alpha: 0.55, scale: 1.8 },
+
+  // ---- jefes (stats propias: no usan las de capitán) ----
+  caudillo: { name: 'Caudillo orco', desc: 'Jefe cuerpo a cuerpo', role: 'melee', src: 'Orc Chieftain', boss: true,
+    atkSpeed: 1, moveSpeed: 1, range: 1.5, targetRange: 0, priority: [],
+    hp: [220, 384, 772, 1036, 2600], dmg: [12, 20, 40, 53, 150],
+    sprite: 'guerrero', tint: '#1f5a18', alpha: 0.55 },
+  jinete: { undead: true, name: 'Jinete sin cabeza', desc: 'Jefe a distancia: lento, pero dispara desde muy lejos', role: 'ranged', src: 'Headless Horseman',
+    boss: true, ranged: true, projectile: 'fire',
+    atkSpeed: 0.33, moveSpeed: 0.5, range: 15, targetRange: 15, priority: [],
+    hp: [312, 545, 1097, 1474, 3000], dmg: [7, 10, 21, 27, 80],
+    sprite: 'arquero', tint: '#2a2440', alpha: 0.6, scale: 3.8 },     // el caballo ocupa más ancho que alto: algo más grande
+  // jefes nuevos: versión Capitán del Excel, reforzada como un cabecilla (×4 PV, ×1,5 daño) — provisional, sin equilibrar
+  nigromante: { name: 'Nigromante', desc: 'Jefe a distancia: levanta siervos esqueleto de los restos de los caídos', role: 'support', src: 'Necromancer', xl: 'nigromante', boss: true,
+    undead: true, bossMul: [4, 1.5], ranged: true, projectile: 'necro',
+    raise: { type: 'siervo', range: 6, max: 8, lvl: [5, 10, 20, 30, 30] },     // como Capitán: siervos de nivel 5/10/20/30/40 (tope 30)
+    atkSpeed: 0.2, moveSpeed: 1, range: 4, targetRange: 6, priority: [],
+    sprite: 'arquero', tint: '#3a1a4a', alpha: 0.6 },
+  bestia: { name: 'Bestia de guerra', desc: 'Jefe cuerpo a cuerpo: cada 2 s debilita un 40% el ataque de los que tiene a 2 casillas', role: 'melee', src: 'Warbeast', xl: 'bestia', boss: true,
+    bossMul: [4, 1.5], debuff: { r: 2, every: 2, dur: 4, pct: 0.4 }, bonusVs: { armored: [0.2, 0.3, 0.4, 0.6, 0.6] },
+    atkSpeed: 1.67, moveSpeed: 1, range: 1.1, targetRange: 0, priority: ['armored'],
+    sprite: 'guerrero', tint: '#5a3a1a', alpha: 0.6, scale: 3.6 },
+};
+
+// Tablas de 30 niveles (interpolando entre los puntos del Excel)
+function expandLevels(pts) {
+  const out = [];
+  for (let L = 1; L <= 30; L++) {
+    let i = 0; while (i < ENEMY_LEVELS.length - 2 && L > ENEMY_LEVELS[i + 1]) i++;
+    const l0 = ENEMY_LEVELS[i], l1 = ENEMY_LEVELS[i + 1], t = (L - l0) / (l1 - l0);
+    out.push(Math.round(pts[i] + (pts[i + 1] - pts[i]) * t));
+  }
+  return out;
+}
+for (const k in ENEMY_DEFS) {
+  const d = ENEMY_DEFS[k];
+  if (d.xl) {                                   // tabla completa del Excel de unidades
+    const [mh, md] = d.bossMul || [1, 1];
+    d.hpTable = XL_STATS[d.xl].hp.map(v => Math.round(v * mh)); d.dmgTable = XL_STATS[d.xl].dmg.map(v => Math.round(v * md * 10) / 10);
+  } else { d.hpTable = expandLevels(d.hp); d.dmgTable = expandLevels(d.dmg); }
+}
