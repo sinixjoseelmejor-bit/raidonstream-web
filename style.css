@@ -658,3 +658,82 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .legal-links a, .pay-check a { color: #f0d79a; }
 .pay-check { color: #e6e1d6; text-align: left; font-size: 13px; line-height: 1.4; align-items: flex-start; gap: 8px; }
 .pay-check input { margin-top: 3px; flex: none; }
+
+/* =========================================================
+   Móvil (≤ 760 px): navegación abajo como en una app, barra de arriba compacta y todo en una o dos columnas.
+   En la raid el tablero va arriba a lo ancho y el panel y el chat debajo (la pantalla se desplaza).
+   ========================================================= */
+@media (max-width: 760px) {
+  body { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  /* barra de arriba: logo, Twitch y cartera (si no cabe, la cartera pasa a otra fila) */
+  .topbar { flex-wrap: wrap; gap: 2px 6px; padding: 2px 8px 0; border-width: 4px 0 8px; }
+  .logo { font-size: 17px; letter-spacing: 0; padding: 4px 0; }
+  .tw-chip-wrap { margin-left: auto; }
+  .wallet { gap: 2px; flex-wrap: nowrap; justify-content: flex-end; }
+  .wallet:not(.guest) { flex: 1 0 100%; justify-content: space-between; padding-bottom: 4px; }
+  .wallet span { font-size: 12px; border-width: 4px; padding: 0 3px 0 0; gap: 2px; }
+  .wallet b { min-width: 1.2em; }
+  .wallet span img.ico, .mute-btn img.ico { width: 20px; height: 20px; }
+  .mute-btn { border-width: 4px; flex: none; }
+  .lang-sel { font-size: 11px; padding: 2px 0; max-width: 62px; }
+  /* navegación: barra fija abajo, solo iconos */
+  .topbar nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around; gap: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: #101218f2; border-top: 2px solid #d8a84a;
+    box-shadow: 0 -6px 16px #0009; }
+  .topbar nav button { font-size: 0; gap: 0; padding: 2px; border-width: 6px; }
+  .topbar nav button img.ico { width: 32px; height: 32px; }
+  #toasts { left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .toast { max-width: none; }
+
+  /* páginas */
+  .page { padding: 10px; }
+  .page h2 { font-size: 22px; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #shopPremium, #shopList, #shopCards, #chestList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #chestList .chest-sep { grid-column: 1 / -1; }
+  .shopcard, .chestcard { padding: 10px 8px; }
+  .shopcard h3, .chestcard h3 { font-size: 14px; }
+  .shopcard .big-icon img.ico { width: 64px; height: 64px; }
+  .chestcard .chest { --s: 88px !important; }
+  .chestcard .btn, .shopcard .btn { font-size: 13px; padding: 8px 4px; }
+  .pack-tag { font-size: 10px; top: 4px; right: 4px; padding: 1px 5px; }
+
+  /* menú principal */
+  .hero { padding: 18px 10px; }
+  .hero h1 { font-size: 38px; letter-spacing: 1px; }
+  .tagline { font-size: 14px; }
+  .menu-chars { gap: 4px 8px; margin: 14px 0; }
+  .menu-chars canvas { width: 46px !important; height: 46px !important; }
+  .tw-btn.big { min-width: 0; width: 100%; font-size: 16px; }
+  .menu-buttons { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn.big { min-width: 0; font-size: 14px; padding: 10px 6px; }
+  .btn.big img.ico { width: 24px; height: 24px; }
+
+  /* ventanas (cofres, avisos) */
+  .modal-box { min-width: 0; width: calc(100vw - 20px); max-width: 420px; padding: 8px 12px; }
+  .chest-stage { height: 170px; }
+  .chest-stage .chest { --s: 150px !important; }
+  .paybox { margin: 10px auto; padding: 16px 12px; }
+
+  /* campaña y generador de mapas */
+  .camp-head { flex-wrap: wrap; gap: 6px; }
+  .camp-wrap, .mapgen { grid-template-columns: minmax(0, 1fr); }
+  .legend-inline { display: block; margin-top: 4px; }
+
+  /* raid: tablero arriba, panel y chat debajo */
+  #scr-raid { overflow-y: auto; }
+  .raidwrap { display: flex; flex-direction: column; flex: none; }
+  .stage { order: -1; aspect-ratio: 16 / 9; width: 100%; padding: 4px; flex: none; }
+  #game { border-radius: 6px; }
+  .raidside { overflow: visible; border-width: 0; border-image: none; background: #0c0d11cc; padding: 10px; }
+  .raidside #rsPick { flex: none; max-height: none; overflow: visible; }
+  .raidside .pick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .raidchat { display: flex; height: 280px; flex: none; border-left: 0; }
+  .raidtabs { padding: 4px 6px 0; }
+  .tab { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 380px) {
+  .logo { font-size: 15px; }
+  .hero h1 { font-size: 32px; }
+  .raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
