@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RaidOnStream</title>
-<link rel="stylesheet" href="style.css?v=20261208215556">
+<link rel="stylesheet" href="style.css?v=20261209094929">
 </head>
 <body>
 <header class="topbar">
@@ -46,6 +46,7 @@
       <button class="btn big" data-go="tienda"><img class="ico px" src="assets/ui/nav_tienda.png" width="32" height="32" alt=""> Tienda</button>
     </div>
     <p class="muted" id="menuStats"></p>
+    <div id="menuLegal"></div>
   </div>
 </section>
 
@@ -112,11 +113,22 @@
 <section class="screen hidden" id="scr-tienda">
   <div class="page">
     <h2>Tienda</h2>
+    <h3 class="chest-sep">Monedas de oro y llaves</h3>
+    <div class="grid" id="shopPremium"></div>
+    <div id="shopLegal"></div>
     <h3 class="chest-sep">Cartas de la hora <span class="muted small" id="shopTimer"></span></h3>
     <div class="grid" id="shopCards"></div>
     <h3 class="chest-sep">Llaves, pociones y espacios</h3>
     <div class="grid" id="shopList"></div>
     <button class="btn tiny" id="resetBtn">Borrar progreso</button>
+  </div>
+</section>
+
+<!-- Pago (micropagos: la pasarela aún no está conectada, ver pagos.js) -->
+<section class="screen hidden" id="scr-pago">
+  <div class="page">
+    <h2>Comprar</h2>
+    <div class="paybox" id="payBox"></div>
   </div>
 </section>
 
@@ -161,22 +173,26 @@
 <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toasts"></div>
 
-<script src="i18n.js?v=20261208215556"></script>
-<script src="i18n_html.js?v=20261208215556"></script>
-<script src="i18n_app.js?v=20261208215556"></script>
-<script src="i18n_play.js?v=20261208215556"></script>
-<script src="i18n_online.js?v=20261208215556"></script>
+<script src="i18n.js?v=20261209094929"></script>
+<script src="i18n_html.js?v=20261209094929"></script>
+<script src="i18n_app.js?v=20261209094929"></script>
+<script src="i18n_play.js?v=20261209094929"></script>
+<script src="i18n_online.js?v=20261209094929"></script>
 <script>i18nDom();</script>  <!-- antes de icons.js, que cambia los emoji por imágenes y parte los textos -->
-<script src="juice.js?v=20261208215556"></script>
-<script src="icons.js?v=20261208215556"></script>
-<script src="stats.js?v=20261208215556"></script>
-<script src="enemies.js?v=20261208215556"></script>
-<script src="engine.js?v=20261208215556"></script>
-<script src="map.js?v=20261208215556"></script>
-<script src="cofres.js?v=20261208215556"></script>
-<script src="app.js?v=20261208215556"></script>
-<script src="campaign.js?v=20261208215556"></script>
-<script src="twitch.js?v=20261208215556"></script>
-<script src="multi.js?v=20261208215556"></script>
+<script src="juice.js?v=20261209094929"></script>
+<script src="icons.js?v=20261209094929"></script>
+<script src="stats.js?v=20261209094929"></script>
+<script src="enemies.js?v=20261209094929"></script>
+<script src="engine.js?v=20261209094929"></script>
+<script src="map.js?v=20261209094929"></script>
+<script src="cofres.js?v=20261209094929"></script>
+<script src="economia.js?v=20261209094929"></script>
+<script src="app.js?v=20261209094929"></script>
+<script src="pagos.js?v=20261209094929"></script>
+<script src="campana_mapa.js?v=20261209094929"></script>
+<script src="campaign.js?v=20261209094929"></script>
+<script src="twitch.js?v=20261209094929"></script>
+<script src="multi.js?v=20261209094929"></script>
+<script src="nube.js?v=20261209094929"></script>
 </body>
 </html>

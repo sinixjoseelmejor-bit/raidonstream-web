@@ -1,0 +1,167 @@
+'use strict';
+/* =========================================================
+   RaidOnStream — campaña: datos y generación del mapa de niveles (sin pantalla).
+   Lo usa también el servidor (servidor/build.mjs): con la semilla y el acto regenera el mapa
+   y sabe qué tipo de nivel es cada uno y qué extra da, sin fiarse de lo que mande el navegador.
+   ========================================================= */
+
+const CAMPAIGN = {
+  layers: 12,                  // niveles por acto
+  bossLayers: { 6: 0, 12: 1 }, // nivel → índice del jefe en CAMPAIGN_BOSSES
+  nodesPerLayer: [2, 4],
+  eliteChance: 0.2,            // probabilidad de que un nivel sea élite (más difícil, mejor premio)
+  npc: [3, 7],                 // viewers NPC que se unen a cada nivel
+};
+
+// Enemigos de campaña (estadísticas en enemies.js). from = primer nivel en el que aparecen.
+const CAMPAIGN_ENEMIES = [
+  { type: 'barbaro',        weight: 4, from: 1 },
+  { type: 'arquero_goblin', weight: 3, from: 1 },
+  { type: 'esqueleto',      weight: 2, from: 3 },
+  { type: 'picaro',         weight: 2, from: 5 },
+  { type: 'chaman',            weight: 1, from: 4 },
+  { type: 'bombardero_goblin', weight: 2, from: 7 },
+  { type: 'berserker_orco',    weight: 2, from: 9 },
+  { type: 'hostigador',        weight: 2, from: 3 },
+  { type: 'trol_lava',         weight: 1, from: 6 },
+  { type: 'oso_escarcha',      weight: 1, from: 8 },
+  { type: 'golem_hielo',       weight: 1, from: 10 },
+  { type: 'rata',              weight: 2, from: 2 },
+  { type: 'lancero_orco',      weight: 2, from: 11 },
+  { type: 'arana',             weight: 2, from: 13 },
+  { type: 'sacerdote_oseo',    weight: 1, from: 15 },
+  { type: 'trol_cavernas',     weight: 1, from: 18 },
+];
+// Jefes del nivel 6 y del nivel 12 de cada acto (los actos siguientes repiten la lista)
+const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['licantropo', 'nigromante'], ['bestia', 'rey_osario'],
+  ['coloso', 'matriarca'], ['carro_asedio', 'tamborilero']];
+const bossType = (act, idx) => CAMPAIGN_BOSSES[(act - 1) % CAMPAIGN_BOSSES.length][idx];
+const CABECILLA = 'barbaro';                          // jefe de los niveles normales (bárbaro reforzado)
+
+const NODE_TYPES = {
+  raid:  { name: T('Raid'),  icon: '⚔', img: 'nav_raids' },
+  elite: { name: T('Élite'), icon: '💀', img: 'nodo_elite' },
+  boss:  { name: T('Jefe'),  icon: '👑', img: 'nodo_jefe' },
+};
+// nombre en español del tipo de nivel: el título que va al servidor (los viewers lo traducen con Tx)
+const NODE_NAME_ES = { raid: 'Raid', elite: 'Élite', boss: 'Jefe' };
+const REWARD_INFO = {
+  coins:   { icon: '🪙', name: T('Monedas') },
+  keys:    { icon: '🔑', name: T('Llaves') },
+  potions: { icon: '🧪', name: T('Pociones') },
+  cards:   { icon: '🃏', name: T('Cartas') },
+  chest:   { icon: '🧰', name: T('Cofre') },
+};
+
+// ---------- Dificultad ----------
+function nodeDifficulty(layer, act, type) {
+  const step = layer - 1 + (act - 1) * CAMPAIGN.layers;
+  const lvl = clamp(1 + Math.floor(step * 0.6) + (type === 'elite' ? 2 : 0) + (type === 'boss' ? 1 : 0), 1, MAX_LEVEL);
+  const count = 3 + Math.floor(step * 1.2) + (type === 'elite' ? 3 : 0) + (type === 'boss' ? 2 : 0);
+  return { lvl, count: Math.min(count, 40) };
+}
+function nodeEnemies(node, act, rng) {
+  const { lvl, count } = nodeDifficulty(node.layer, act, node.type);
+  const pool = CAMPAIGN_ENEMIES.filter(e => node.layer + (act - 1) * CAMPAIGN.layers >= e.from);
+  const total = pool.reduce((s, e) => s + e.weight, 0);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    let r = rng() * total, e = pool[0];
+    for (const p of pool) { r -= p.weight; if (r <= 0) { e = p; break; } }
+    out.push({ type: e.type, lvl });
+  }
+  if (node.type === 'boss') {
+    const b = bossType(act, node.boss);
+    out.push({ type: b, lvl, boss: true });                   // nombre: el del jefe (ENEMY_DEFS), en el idioma de cada uno
+  } else {
+    // los niveles normales también tienen un cabecilla
+    out.push({ type: CABECILLA, lvl, boss: true, name: 'Cabecilla' });   // en español: cada jugador lo ve traducido
+  }
+  return out;
+}
+
+// ---------- Recompensas ----------
+// Todos los que ganan se llevan 1 carta por unidad colocada y un cofre (bronce; el MVP plata u oro: raidChest en cofres.js).
+// Los niveles élite y de jefe dan además un extra a todos los que ganan: pociones, llaves o cartas raras (o mejores).
+const NODE_BONUS = {
+  elite: [{ potions: [3, 5, 8] }, { keys: [1, 2, 3] }, { rare: [2, 3, 5] }],    // uno de los tres
+  boss:  { potions: [3, 5], keys: [3], rare: [2, 3, 5, 6, 8] },                // jefe de mitad de acto
+  final: { potions: [5, 10], keys: [3], rare: [10, 15, 20] },                  // jefe del final del acto
+};
+function rollReward(type, layer, act, rng) {
+  const pick = list => list[Math.floor(rng() * list.length)];
+  const roll = spec => Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, pick(v)]));
+  if (type === 'boss') return { kind: 'boss', bonus: roll(layer === CAMPAIGN.layers ? NODE_BONUS.final : NODE_BONUS.boss) };
+  if (type === 'elite') return { kind: 'elite', bonus: roll(pick(NODE_BONUS.elite)) };
+  return { kind: 'raid', bonus: null };
+}
+function bonusText(b) {
+  const p = [];
+  if (b.potions) p.push(`${b.potions} 🧪`);
+  if (b.keys) p.push(`${b.keys} 🔑`);
+  if (b.rare) p.push(T`${b.rare} cartas raras o mejores`);
+  return p.join(' · ');
+}
+function rewardText(r) {
+  const mvp = raidChest(true, true, r.kind);
+  const mvpName = { plata: T('plata'), oro: T('oro') }[mvp] || CHESTS[mvp].name;   // «Cofre de plata» → «plata»
+  return T`${ico('cofre_bronce', 24)} Cofre de bronce · MVP: ${ico('cofre_' + mvp, 24)} ${mvpName}` +
+    T(' · 1 carta por cada unidad tuya') + (r.bonus ? T`<div class="node-bonus">Extra para todos: <b>${bonusText(r.bonus)}</b></div>` : '');
+}
+function rewardIcon(r) {                // nombre del icono (assets/ui)
+  const b = r.bonus;
+  if (!b) return 'cofre_bronce';
+  if (b.rare) return 'carta';
+  if (b.potions) return 'pocion';
+  return 'llave';
+}
+
+// ---------- Generación del mapa de campaña ----------
+/** Mismo seed y acto → mismo mapa de campaña. */
+function generateCampaign(seed, act) {
+  const rng = mulberry32(seed * 31 + act * 1009);
+  const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const layers = [];
+  for (let L = 1; L <= CAMPAIGN.layers; L++) {
+    const bossIdx = CAMPAIGN.bossLayers[L];
+    const isBoss = bossIdx !== undefined;
+    // justo después de un jefe y al empezar hay un único nivel
+    const n = isBoss || L === 1 || CAMPAIGN.bossLayers[L - 1] !== undefined ? 1 : ri(...CAMPAIGN.nodesPerLayer);
+    const nodes = [];
+    for (let j = 0; j < n; j++) {
+      const type = isBoss ? 'boss' : (L > 2 && rng() < CAMPAIGN.eliteChance ? 'elite' : 'raid');
+      const node = { id: `${L}-${j}`, layer: L, idx: j, type, boss: bossIdx, mapSeed: ri(1, 999999), next: [],
+        y: n === 1 ? 0.5 : (j + 0.5) / n + (rng() - 0.5) * 0.12 / n };
+      // la recompensa usa su propio azar; antes gastaba números de `rng` y se siguen gastando igual
+      // para que las campañas ya empezadas conserven sus mapas y enemigos
+      if (type === 'elite') rng(); else if (type !== 'boss' && rng() < 0.3) rng();
+      node.reward = rollReward(type, L, act, mulberry32(node.mapSeed * 7 + 13));
+      node.enemies = nodeEnemies(node, act, rng);
+      node.diff = nodeDifficulty(L, act, type);
+      nodes.push(node);
+    }
+    layers.push(nodes);
+  }
+  // Conexiones sin cruces: cada nivel conecta con los proporcionalmente cercanos del siguiente
+  for (let L = 0; L < layers.length - 1; L++) {
+    const A = layers[L], B = layers[L + 1];
+    const edges = [];
+    const crosses = (a, b) => edges.some(([x, y]) => (x < a && y > b) || (x > a && y < b));
+    A.forEach((node, j) => {
+      const t = A.length === 1 ? (B.length - 1) / 2 : j * (B.length - 1) / (A.length - 1);
+      const cand = new Set([Math.floor(t), Math.ceil(t)]);
+      if (rng() < 0.35) cand.add(clamp(Math.round(t) + (rng() < 0.5 ? -1 : 1), 0, B.length - 1));
+      [...cand].sort((a, b) => a - b).forEach(k => { if (!crosses(j, k)) edges.push([j, k]); });
+    });
+    // todos los niveles deben tener al menos una entrada
+    B.forEach((_, k) => {
+      if (edges.some(e => e[1] === k)) return;
+      const j = A.length === 1 ? 0 : Math.round(k * (A.length - 1) / Math.max(1, B.length - 1));
+      edges.push([j, k]);
+    });
+    edges.forEach(([j, k]) => { if (!A[j].next.includes(B[k].id)) A[j].next.push(B[k].id); });
+  }
+  const byId = {};
+  layers.flat().forEach(n => byId[n.id] = n);
+  return { seed, act, layers, byId };
+}

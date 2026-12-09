@@ -23,6 +23,8 @@ I18N.add({
   'Cada raid ganada da un cofre de bronce; el MVP se lleva uno de plata, o de oro en élites y jefes. Si pierdes, uno de consuelo. El de mazmorra se compra con llaves.': ['Every raid you win gives a bronze chest; the MVP gets a silver one, or gold on elites and bosses. If you lose, a consolation chest. The dungeon chest is bought with keys.', 'Chaque raid gagné donne un coffre de bronze ; le MVP reçoit un coffre d’argent, ou d’or contre les élites et les boss. En cas de défaite, un coffre de consolation. Le coffre du donjon s’achète avec des clés.'],
   'Cartas de la hora': ['Cards of the hour', 'Cartes de l’heure'],
   'Llaves, pociones y espacios': ['Keys, potions and slots', 'Clés, potions et emplacements'],
+  'Monedas de oro y llaves': ['Gold coins and keys', 'Pièces d’or et clés'],
+  'Comprar': ['Buy', 'Acheter'],
   'Borrar progreso': ['Delete progress', 'Effacer la progression'],
   'Nueva campaña': ['New campaign', 'Nouvelle campagne'],
   'Elige el siguiente nivel siguiendo los caminos. Cada camino da recompensas distintas, pero todos llevan a los jefes.': ['Pick the next level by following the paths. Each path gives different rewards, but they all lead to the bosses.', 'Choisis le niveau suivant en suivant les chemins. Chaque chemin donne des récompenses différentes, mais tous mènent aux boss.'],

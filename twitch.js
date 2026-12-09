@@ -62,11 +62,13 @@ function twitchApply(u) {
   P.twitch = { id: u.id, login: u.login, name: u.display_name || u.login, avatar: u.profile_image_url };
   P.name = P.twitch.name.slice(0, 20);
   persist();
+  if (typeof cloudLogin === 'function') cloudLogin({ twitch: twToken() });   // perfil guardado en el servidor (nube.js)
   renderTwitch();
   if (S.screen === 'menu') renderMenu();
 }
 
 function twitchLogout() {
+  if (typeof cloudLogout === 'function') cloudLogout();       // sube lo que falte y vuelve a un perfil de invitado
   const t = twToken();
   if (t && TWITCH.clientId) {
     fetch('https://id.twitch.tv/oauth2/revoke', {
@@ -117,6 +119,7 @@ async function twitchCheck() {
   }
   const v = await twitchValidate(t);
   if (v === null) {                          // caducado o revocado
+    if (typeof cloudLogout === 'function') cloudLogout();
     localStorage.removeItem(TW_TOKEN_KEY);
     P.twitch = null; persist(); renderTwitch();
     if (S.screen === 'menu') renderMenu();

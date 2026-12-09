@@ -22,7 +22,11 @@ const mpSite = () => (location.host + location.pathname.replace(/index\.html$/, 
 const mpNewCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => MP_CHARS[b % MP_CHARS.length]).join('');
 const mpNorm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const mpSend = obj => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(obj)); };
-const mpSocket = (code, q) => new WebSocket(`${MP_SERVER}/sala/${code}?${new URLSearchParams(q)}`);
+/** Con cuenta se manda la sesión (nube.js): el servidor usa los niveles de verdad, cobra las épicas y da las recompensas. */
+const mpSocket = (code, q) => {
+  const s = typeof cloudToken === 'function' && cloudToken();
+  return new WebSocket(`${MP_SERVER}/sala/${code}?${new URLSearchParams(s ? { ...q, s } : q)}`);
+};
 /** La raid que se juega en el servidor (la del streamer o la del viewer). */
 const mpRemote = () => S.raids.find(r => r.remote) || null;
 /** Título de la raid que llega del servidor (en español, «Nivel 3 · Élite») en el idioma del jugador. */
@@ -158,7 +162,8 @@ function mpToServer(r) {
   // la preparación sigue por donde iba (las unidades del streamer se cuentan desde el principio)
   const left = r.prepTotal === MP_PREP ? Math.max(30, r.timer) : MP_PREP;
   MP.create = { t: 'create',
-    raid: { title: c.titleEs || c.title, act: c.act, node: c.node, kind: c.kind, bonus: c.bonus, difficulty: r.difficulty, seed: r.mapSeed,
+    raid: { title: c.titleEs || c.title, act: c.act, node: c.node, camp: P.campaign && P.campaign.seed,   // camp: el servidor regenera el mapa y comprueba el nivel
+      kind: c.kind, bonus: c.bonus, difficulty: r.difficulty, seed: r.mapSeed,
       enemies: c.enemies, prep: MP_PREP, left },
     map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units, ...(state ? { state } : {}) };
   mpMirror(r, false);
@@ -208,6 +213,7 @@ function mpHostMsg(m) {
     mpRenderShare();
   } else if (m.t === 'state') campStoreServerState(m);     // copia de la partida para guardarla en el perfil
   else if (m.t === 'placed') mpPlaced(m);
+  else if (m.t === 'reward') mpReward(m);
   else if (m.t === 'error') toast(esc(Tx(m.err)), 'err');
   else if (m.t === 'chat' || m.t === 'chatlog') chatMsg(m);
   else if (m.t === 'replaced') {
@@ -331,7 +337,13 @@ function mpViewerMsg(m, t0) {
     else toast(T`📡 Conectado con <b>${esc(m.host)}</b>. Espera a que empiece una raid…`);
   }
   else if (m.t === 'placed') mpPlaced(m);
+  else if (m.t === 'reward') mpReward(m);
   else if (m.t === 'chat' || m.t === 'chatlog') chatMsg(m);
+}
+/** Recompensa que da el servidor de la sala (con cuenta): ya está en el perfil del servidor, aquí solo se enseña. */
+function mpReward(m) {
+  if (typeof cloudOn !== 'function' || !cloudOn() || !m.out) return;
+  cloudRefresh().then(() => showRaidReward(m.host || '', m.out, MP.role !== 'host'));   // el streamer abre su cofre al volver al mapa
 }
 
 /* ---------------- chat de la raid ---------------- */
@@ -380,7 +392,11 @@ function mpPlace(x, y) {
 function mpPlaced(m) {
   MP.placing = false;
   if (!m.ok) { toast(esc(m.err ? Tx(m.err) : T('No se pudo colocar la unidad.')), 'err'); return; }
-  if (m.epic && !m.again) { P.potions -= ECON.epicCost; S.epic = false; persist(); }
+  if (m.epic && !m.again) {
+    S.epic = false;
+    if (typeof m.potions === 'number') { P.potions = m.potions; cloudWriteLocal(); }   // con cuenta las cobró el servidor
+    else econDo('epic');
+  }
   if (S.screen === 'raid') renderRaidScreen();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
 }

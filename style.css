@@ -643,3 +643,18 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .raidside #rsPick { min-height: 70px; }
 .raidside .share-foot span { white-space: nowrap; }
 .lang-sel { background: #262a35; color: #e8e4d8; border: 1px solid #3a4050; border-radius: 6px; padding: 3px 4px; font-size: 12px; cursor: pointer; }
+
+/* ---------- Packs de dinero real y página de pago (pagos.js) ---------- */
+.shopcard.premium { border: 2px solid #e2b23c55; background: linear-gradient(180deg, #2b2a22, #222631); }
+.pack-tag { position: absolute; top: 8px; right: 8px; background: #e2b23c; color: #2a1d05; font-size: 11px; font-weight: 700;
+  padding: 2px 7px; border-radius: 6px; }
+.paybox { max-width: 440px; margin: 20px auto; background: #222631; border-radius: 14px; padding: 24px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.paybox h3 { margin: 0; }
+.pay-price { font-size: 28px; font-weight: 700; color: #f3c45a; }
+.pay-soon { font-size: 22px; font-weight: 700; color: #ff9b6a; background: #3a2420; border: 2px dashed #ff9b6a88;
+  border-radius: 10px; padding: 10px 18px; }
+.legal-links { margin-top: 14px; font-size: 12px; color: #9a9486; text-align: center; }
+.legal-links a, .pay-check a { color: #f0d79a; }
+.pay-check { color: #e6e1d6; text-align: left; font-size: 13px; line-height: 1.4; align-items: flex-start; gap: 8px; }
+.pay-check input { margin-top: 3px; flex: none; }
