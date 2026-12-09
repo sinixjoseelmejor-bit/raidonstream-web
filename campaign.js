@@ -53,7 +53,9 @@ function renderCampaign() {
     S.justDone = null;
     if (g) setTimeout(() => { Juice.burstEl(g, { n: 40, shape: 'star', speed: 380, size: 8 }); Juice.sfx('buff'); }, 250);
   }
-  $('campProgress').textContent = T`${st.done.length}/${c.layers.length} niveles superados · seed ${st.seed}`;
+  const best = Math.max(stats(P).bestAct || 1, st.act), m = actMult(st.act);
+  $('campProgress').textContent = T`${st.done.length}/${c.layers.length} niveles superados · seed ${st.seed}` +
+    ' · ' + T`Récord: acto ${best}` + (m > 1 ? ' · ' + T`Enemigos +${Math.round((m - 1) * 100)} % vida y daño` : '');
   renderCampNode();
 }
 

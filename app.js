@@ -417,7 +417,8 @@ function raidClaim(r, win) {
   if (!mine.length) return null;
   const units = {};
   mine.forEach(u => { units[u.type] = (units[u.type] || 0) + 1; });
-  return { units, win: !!win, mvp: !!r.result && r.result.mvp === me, kind: r.campaign && r.campaign.kind, bonus: r.campaign && r.campaign.bonus };
+  return { units, win: !!win, mvp: !!r.result && r.result.mvp === me, kind: r.campaign && r.campaign.kind, bonus: r.campaign && r.campaign.bonus,
+    record: !!(r.campaign && !r.guest && !r.remote) };
 }
 async function rewardFor(r, win) {
   const claim = raidClaim(r, win); if (!claim) return null;
@@ -439,6 +440,7 @@ function rewardView(out) {
     lines.push(k ? `+${k} 🧪${k < out.potionsWant ? ` (${T`máx. ${ECON.potionMax}`})` : ''}` : T`🧪 al máximo (${ECON.potionMax})`);
   }
   if (out.keys) { fly.keys = out.keys; lines.push(`+${out.keys} 🔑`); }
+  if (out.coins) { fly.coins = out.coins; lines.push(`+${out.coins} 🪙`); }
   return { lines, fly };
 }
 /** Enseña la recompensa de una raid. `chestNow`: el cofre se abre enseguida (en la campaña, al volver al mapa). */

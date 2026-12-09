@@ -277,7 +277,8 @@ async function loadSprites() {
       let img;
       try { img = await loadImg(`personajes/enemigos/${k}/${k}_${a}.png`); }
       catch { img = tint(sprites[d.sprite][a].ally, d.tint, d.alpha); }
-      sprites[k][a] = { enemy: img, ally: img, flash: tint(img, '#ffffff', 0.8) };
+      // fs: tamaño de cada frame (32, o más en los jefes épicos dibujados con más detalle)
+      sprites[k][a] = { enemy: img, ally: img, flash: tint(img, '#ffffff', 0.8), fs: img.height / 4 };
     }
   }));
 }
@@ -373,18 +374,22 @@ class Raid {
     const plan = this.campaign ? this.campaign.enemies
       : [...Array.from({ length: 3 + d * 2 }, () => ({ type: pick(['guerrero', 'guerrero', 'caballero', 'arquero', 'lancero', 'ladron', 'bombardero']), lvl })),
          { type: 'guerrero', lvl, boss: true, name: 'Jefe' }];
+    let nBoss = 0;
     for (const e of plan) {
       let x, y;
       // el jefe, al fondo del campamento; los de a distancia, un poco más atrás que el resto
       // (en los mapas norte-sur, menos al fondo: el sprite del jefe es alto y no debe quedar bajo el HUD)
-      if (e.boss) { const back = dir.x ? half - 40 : half - 90; x = zc.x + dir.x * back; y = zc.y + dir.y * back + (dir.x ? 20 : 0); }
+      if (e.boss) {                 // con dos jefes, uno a cada lado
+        const back = dir.x ? half - 40 : half - 90, side = nBoss++ === 0 ? 0 : 1, off = plan.filter(p => p.boss).length > 1 ? (side ? 45 : -45) : 0;
+        x = zc.x + dir.x * back + (dir.x ? 0 : off); y = zc.y + dir.y * back + (dir.x ? 20 + off : 0);
+      }
       else for (let k = 0; k < 30; k++) {
         const back = unitDef(e.type).ranged ? TILE : 0;
         x = clamp(rand(Z.x + 30, Z.x + Z.w - 30) + dir.x * back, Z.x + 10, Z.x + Z.w - 10);
         y = clamp(rand(Z.y + 30, Z.y + Z.h - 10) + dir.y * back, Z.y + 20, Z.y + Z.h - 6);
         if (!this.map.blocked(x, y)) break;
       }
-      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss }));
+      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss, mult: e.mult }));
     }
     // unidad del capitán (en campaña el capitán eres tú y colocas tus unidades)
     if (!this.campaign) this.addUnit({ owner: this.captain, type: this.captainType, level: clamp(d + 2, 1, MAX_LEVEL), captain: true });
@@ -462,12 +467,13 @@ class Raid {
     if (!st) {
       // enemigo de campaña: tablas propias. Un enemigo normal hecho cabecilla: ×4 PV y ×1,5 daño
       hp = b.hpTable[lvl - 1]; dmg = b.dmgTable[lvl - 1];
-      if (boss && !b.boss) { hp *= 4; dmg *= 1.5; }
+      if (boss && !b.boss && !b.champion) { hp *= 4; dmg *= 1.5; }   // los campeones de élite usan su tabla tal cual
     } else {
       hp = (captain ? st.captainHp : epic ? st.epicHp : st.viewerHp)[lvl - 1];
       dmg = (captain ? st.captainDmg : epic ? st.epicDmg : st.viewerDmg)[lvl - 1];
     }
     if (spec && spec.dmgMul) dmg *= spec.dmgMul[si];
+    if (opts.mult > 0 && opts.mult !== 1) { hp = Math.round(hp * opts.mult); dmg *= opts.mult; }   // actos altos de la campaña y parejas de jefes
     let baseRange = epic ? st.epicRange : b.range;
     if (spec && spec.rangeSet) baseRange = spec.rangeSet[si];
     if (spec && spec.throwRange) baseRange = spec.throwRange[si];        // Lancero arrojadizo: pasa a distancia
@@ -477,7 +483,7 @@ class Raid {
       id: uid++, type, team, x, y, owner, lvl, boss, captain, epic, spec, specKey: spec ? opts.spec : null, si, player: !!opts.player,
       role: thrower ? 'ranged' : b.role, maxHp: hp, atk: dmg, baseAtk: dmg,
       range: (baseRange + extra) * TILE + 4 * SIZE, targetRange: (b.targetRange + extra) * TILE,
-      speed: b.moveSpeed * MOVE_PX * (boss && !b.boss ? 0.8 : 1) * (1 + (spec && spec.speedMul ? spec.speedMul[si] : 0)),
+      speed: b.moveSpeed * MOVE_PX * (boss && !b.boss && !b.champion ? 0.8 : 1) * (1 + (spec && spec.speedMul ? spec.speedMul[si] : 0)),
       cd: 1 / b.atkSpeed, ranged: !!b.ranged || thrower, tier: abilityTier(lvl),
       dir: team === 'ally' ? this.map.face : OPPOSITE[this.map.face], state: 'idle', animT: Math.random(), cdT: Math.random() * 0.6,
       hit: false, target: null, dead: false, deadT: 0, dmg: 0, healed: 0, kills: 0, flash: 0, burstUsed: false, blade: false,
@@ -1199,17 +1205,18 @@ class Raid {
       ctx.fillStyle = '#ffd86a'; ctx.fillText(s.code, x + w - 12, y + 38);
       ctx.textAlign = 'center';
     }
-    const boss = this.units.find(u => u.boss);
-    if (boss && this.phase === 'battle') {
+    const bosses = this.units.filter(u => u.boss).slice(0, 2);       // con dos jefes, una barra para cada uno
+    if (this.phase === 'battle') bosses.forEach((boss, i) => {
+      const nb = bosses.length, cx = nb > 1 ? W / 2 + (i ? 1 : -1) * 190 : W / 2;
       const sh = this.bossHitT > 0 ? this.bossHitT * 14 : 0;
-      const bw = 360, bx = W / 2 - bw / 2 + rand(-sh, sh), by = H - 34 + rand(-sh, sh) * 0.5;
+      const bw = nb > 1 ? 340 : 360, bx = cx - bw / 2 + rand(-sh, sh), by = H - 34 + rand(-sh, sh) * 0.5;
       ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, bx - 8, by - 20, bw + 16, 36, 8); ctx.fill();
       ctx.fillStyle = '#3a1010'; ctx.fillRect(bx, by, bw, 8);
       ctx.fillStyle = this.bossHitT > 0.15 ? '#ffffff' : '#ffd86a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hpShow ?? boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#e8453c'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#ffffff33'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 3);
-      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(T`${T(boss.owner || 'Jefe')} · nv.${boss.lvl}`, W / 2, by - 5);
-    }
+      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(T`${T(boss.owner || 'Jefe')} · nv.${boss.lvl}`, cx, by - 5);
+    });
     if (this.phase === 'battle' && this.bannerT < 1.8) {          // «¡A la batalla!»
       const bt = this.bannerT, inK = Math.min(1, bt / 0.25), out = Math.max(0, (bt - 1.3) / 0.5);
       const z = (1 + 1.6 * (1 - easeOutBack(inK))) * (1 + out * 0.4);
@@ -1342,7 +1349,7 @@ function drawUnit(ctx, u) {
   const img = u.flash > 0 ? set.flash : u.team === 'enemy' ? set.enemy : u.epic ? set.epic : set.ally;
   let f = Math.floor(u.animT * a.fps);
   f = u.state === 'attack' ? Math.min(f, a.cols - 1) : f % a.cols;
-  const s = FRAME * u.scale;
+  const fs = set.fs || FRAME, s = fs * u.scale;                // mismo tamaño de píxel en todas las hojas
   // juice: caída al colocarla, aplastamiento y retroceso al recibir un golpe, embestida al atacar, desplome al morir
   let sx = 1, sy = 1, ox = 0, oy = 0, alpha = u.dead ? Math.max(0, 1 - u.deadT / 1.2) : 1;
   if (u.spawnT != null && u.spawnT < 0.5) {
@@ -1357,13 +1364,13 @@ function drawUnit(ctx, u) {
   if (u.dead) { const k = Math.min(1, u.deadT * 2.5); sy *= 1 - 0.45 * k; sx *= 1 + 0.25 * k; }
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.translate(Math.round(u.x + ox), Math.round(u.y + oy)); ctx.scale(sx, sy);
-  ctx.drawImage(img, f * FRAME, ROW[u.dir] * FRAME, FRAME, FRAME, -s / 2, -s * SPRITE_FOOT, s, s);
+  ctx.drawImage(img, f * fs, ROW[u.dir] * fs, fs, fs, -s / 2, -s * SPRITE_FOOT, s, s);
   ctx.restore();
   if (u.captain && !u.boss && !u.dead) drawCaptainMotes(ctx, u);
 }
 function drawBars(ctx, u) {
   if (u.dead || (u.spawnT != null && u.spawnT < 0.28)) return;
-  const s = FRAME * u.scale, top = u.y - s * (SPRITE_FOOT - SPRITE_HEAD) - 6 * UI_K - (unitDef(u.type).barLift || 0) * u.scale;
+  const s = ((sprites[u.type] && sprites[u.type].idle.fs) || FRAME) * u.scale, top = u.y - s * (SPRITE_FOOT - SPRITE_HEAD) - 6 * UI_K - (unitDef(u.type).barLift || 0) * u.scale;
   const bw = Math.round((u.boss ? 70 : 34) * UI_K), bh = UI_K < 1 ? 3 : 4;
   const bx = Math.round(u.x - bw / 2), by = Math.round(top + (u.boss ? 4 : 2) * UI_K);
   ctx.fillStyle = '#000a'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);

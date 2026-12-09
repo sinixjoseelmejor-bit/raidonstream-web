@@ -36,10 +36,12 @@ const CHESTS = {
 };
 
 /** Cofre de una raid: bronce al ganar (el MVP, plata u oro según el nivel), consuelo al perder. */
-function raidChest(win, mvp, kind) {
+// up: tipos que sube el cofre en los actos altos de la campaña (bronce → plata → oro, como mucho oro)
+function raidChest(win, mvp, kind, up = 0) {
   if (!win) return 'consuelo';
-  if (!mvp) return 'bronce';
-  return kind === 'elite' || kind === 'boss' ? 'oro' : 'plata';
+  const tiers = ['bronce', 'plata', 'oro'];
+  const base = !mvp ? 0 : kind === 'elite' || kind === 'boss' ? 2 : 1;
+  return tiers[Math.min(base + (Math.round(up) || 0), 2)];
 }
 
 const chestTitle = key => CHESTS[key].name;

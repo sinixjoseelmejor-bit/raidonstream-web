@@ -156,10 +156,11 @@ const ECONOMIA = {
      · si gana, 1 carta por cada unidad suya (units: { tipo: nº }) y el extra del nivel (élite o jefe);
      · un cofre que queda en p.chests hasta que se abre: bronce al ganar (el MVP, plata o, en élites y jefes, oro)
        o de consuelo al perder. */
-  raid(p, { units, win, mvp, kind, bonus }, rng = Math.random) {
+  raid(p, { units, win, mvp, kind, bonus, record }, rng = Math.random) {
     const st = stats(p);
     st.raids++; if (win) st.wins++;
-    const out = { win: !!win, mvp: !!mvp, cards: [], rare: [], potions: 0, potionsWant: 0, keys: 0, chest: raidChest(win, mvp, kind) };
+    const out = { win: !!win, mvp: !!mvp, cards: [], rare: [], coins: 0, potions: 0, potionsWant: 0, keys: 0,
+      chest: raidChest(win, mvp, kind, bonus && bonus.chestUp) };
     if (win) {
       for (const [t, n] of Object.entries(units || {})) {
         if (!TYPES[t] || !(n > 0)) continue;
@@ -168,6 +169,9 @@ const ECONOMIA = {
       if (bonus) {
         if (bonus.potions) { out.potionsWant = bonus.potions; out.potions = potionsTo(p, bonus.potions); }
         if (bonus.keys) { p.keys += bonus.keys; out.keys = bonus.keys; }
+        if (bonus.coins > 0) { p.coins += bonus.coins; out.coins = bonus.coins; }
+        // récord de la campaña: solo para quien juega su propia campaña (no para los viewers de su raid)
+        if (record && bonus.reach > 0) st.bestAct = Math.max(st.bestAct || 1, Math.min(Math.round(bonus.reach), 999));
         if (bonus.rare) cardItems(bonus.rare, 'Rare', rng).forEach(c => { cardsTo(p, c.type, c.n); out.rare.push(c); });
       }
     }

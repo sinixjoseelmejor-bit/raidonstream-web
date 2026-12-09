@@ -31,11 +31,45 @@ const CAMPAIGN_ENEMIES = [
   { type: 'arana',             weight: 2, from: 13 },
   { type: 'sacerdote_oseo',    weight: 1, from: 15 },
   { type: 'trol_cavernas',     weight: 1, from: 18 },
+  // actos 3 y 4: cada pocos niveles aparece uno nuevo
+  { type: 'jabali',            weight: 2, from: 25 },
+  { type: 'arponero',          weight: 2, from: 30 },
+  { type: 'goblin_nieve',      weight: 2, from: 37 },
+  { type: 'cangrejo',          weight: 2, from: 42 },
+];
+// Campeones: mandan los niveles de élite (en vez del cabecilla). from = primer nivel (contando todos los actos).
+const CAMPAIGN_CHAMPIONS = [
+  { type: 'gigante', from: 1 }, { type: 'zancudo', from: 1 },
+  { type: 'morsa', from: 13 }, { type: 'escupefuego', from: 13 },
+  { type: 'guardian_bosque', from: 25 }, { type: 'mutante', from: 25 },
 ];
 // Jefes del nivel 6 y del nivel 12 de cada acto (los actos siguientes repiten la lista)
 const CAMPAIGN_BOSSES = [['caudillo', 'jinete'], ['licantropo', 'nigromante'], ['bestia', 'rey_osario'],
   ['coloso', 'matriarca'], ['carro_asedio', 'tamborilero']];
-const bossType = (act, idx) => CAMPAIGN_BOSSES[(act - 1) % CAMPAIGN_BOSSES.length][idx];
+// Actos 6 a 10: a mitad de acto, un jefe nuevo; al final, dos jefes ya vistos que nunca habían luchado juntos.
+// Del acto 11 en adelante, el mapa (semilla + acto) elige: un jefe de los 15 a mitad y una pareja al final.
+const NEW_BOSSES = ['tirano', 'paladin_caido', 'archiliche', 'doctor_peste', 'segador'];
+const FINAL_DUOS = [['caudillo', 'licantropo'], ['jinete', 'nigromante'], ['bestia', 'matriarca'], ['coloso', 'carro_asedio'], ['rey_osario', 'tamborilero']];
+const ALL_BOSSES = [...CAMPAIGN_BOSSES.flat(), ...NEW_BOSSES];
+const DUO_MUL = 0.8;                                  // cada jefe de una pareja, algo más flojo que uno solo
+/** Jefes de un nivel de jefe (idx 0: mitad de acto, 1: final): lista de 1 o 2 tipos. */
+function actBosses(seed, act, idx) {
+  if (act <= CAMPAIGN_BOSSES.length) return [CAMPAIGN_BOSSES[act - 1][idx]];
+  if (act <= CAMPAIGN_BOSSES.length + NEW_BOSSES.length) {
+    const i = act - CAMPAIGN_BOSSES.length - 1;
+    return idx === 0 ? [NEW_BOSSES[i]] : FINAL_DUOS[i].slice();
+  }
+  const rng = mulberry32(seed * 17 + act * 7919 + idx * 31);   // aparte: no cambia el resto del mapa
+  const a = ALL_BOSSES[Math.floor(rng() * ALL_BOSSES.length)];
+  if (idx === 0) return [a];
+  let b = a; while (b === a) b = ALL_BOSSES[Math.floor(rng() * ALL_BOSSES.length)];
+  return [a, b];
+}
+function nodeChampion(node, act) {
+  const step = node.layer + (act - 1) * CAMPAIGN.layers;
+  const pool = CAMPAIGN_CHAMPIONS.filter(c => step >= c.from);
+  return pool[Math.floor(mulberry32(node.mapSeed * 13 + 7)() * pool.length)].type;   // aparte: no cambia el resto del mapa
+}
 const CABECILLA = 'barbaro';                          // jefe de los niveles normales (bárbaro reforzado)
 
 const NODE_TYPES = {
@@ -60,22 +94,30 @@ function nodeDifficulty(layer, act, type) {
   const count = 3 + Math.floor(step * 1.2) + (type === 'elite' ? 3 : 0) + (type === 'boss' ? 2 : 0);
   return { lvl, count: Math.min(count, 40) };
 }
-function nodeEnemies(node, act, rng) {
+// En el acto 5 los enemigos ya están al máximo (nivel 30 y 40 por nivel): desde ahí cada acto les da
+// un 15 % más de vida y de daño que el anterior, sin límite.
+const ACT_SCALE = { from: 5, perAct: 0.15 };
+const actMult = act => act < ACT_SCALE.from ? 1 : Math.round(Math.pow(1 + ACT_SCALE.perAct, act - ACT_SCALE.from + 1) * 100) / 100;
+function nodeEnemies(node, act, rng, seed = 0) {
   const { lvl, count } = nodeDifficulty(node.layer, act, node.type);
+  const m = actMult(act), extra = m > 1 ? { mult: m } : {};
   const pool = CAMPAIGN_ENEMIES.filter(e => node.layer + (act - 1) * CAMPAIGN.layers >= e.from);
   const total = pool.reduce((s, e) => s + e.weight, 0);
   const out = [];
   for (let i = 0; i < count; i++) {
     let r = rng() * total, e = pool[0];
     for (const p of pool) { r -= p.weight; if (r <= 0) { e = p; break; } }
-    out.push({ type: e.type, lvl });
+    out.push({ type: e.type, lvl, ...extra });
   }
   if (node.type === 'boss') {
-    const b = bossType(act, node.boss);
-    out.push({ type: b, lvl, boss: true });                   // nombre: el del jefe (ENEMY_DEFS), en el idioma de cada uno
+    const list = actBosses(seed, act, node.boss);                       // nombre: el del jefe (ENEMY_DEFS), en el idioma de cada uno
+    const k = list.length > 1 ? DUO_MUL : 1, mult = Math.round((extra.mult || 1) * k * 100) / 100;
+    for (const b of list) out.push({ type: b, lvl, boss: true, ...(mult !== 1 ? { mult } : {}) });
+  } else if (node.type === 'elite') {
+    out.push({ type: nodeChampion(node, act), lvl, boss: true, ...extra });   // el campeón manda la élite
   } else {
     // los niveles normales también tienen un cabecilla
-    out.push({ type: CABECILLA, lvl, boss: true, name: 'Cabecilla' });   // en español: cada jugador lo ve traducido
+    out.push({ type: CABECILLA, lvl, boss: true, name: 'Cabecilla', ...extra });   // en español: cada jugador lo ve traducido
   }
   return out;
 }
@@ -88,25 +130,48 @@ const NODE_BONUS = {
   boss:  { potions: [3, 5], keys: [3], rare: [2, 3, 5, 6, 8] },                // jefe de mitad de acto
   final: { potions: [5, 10], keys: [3], rare: [10, 15, 20] },                  // jefe del final del acto
 };
+// Cuanto más alto el acto, más premio (el servidor lo saca del mapa: no se puede falsear):
+//   · monedas extra en todos los niveles desde el acto 2;
+//   · más pociones, llaves y cartas raras en élites y jefes;
+//   · cofres mejores: desde el acto 3 un tipo más (bronce → plata, plata → oro) y desde el 5, dos.
+// reach: el acto al que llega quien gana este nivel (para el récord); el jefe final abre el siguiente.
+const ACT_REWARD = { coins: { raid: 15, elite: 30, boss: 50 }, maxSteps: 10, extra: 0.25, chestUp: [[5, 2], [3, 1]] };
+function actBonus(b, kind, layer, act) {
+  const f = Math.min(act - 1, ACT_REWARD.maxSteps), up = ACT_REWARD.chestUp.find(([a]) => act >= a);
+  if (!b && !f) return null;
+  b = { ...(b || {}) };
+  if (f) {
+    b.coins = ACT_REWARD.coins[kind] * f;
+    if (b.potions) b.potions = Math.round(b.potions * (1 + ACT_REWARD.extra * f));
+    if (b.rare) b.rare = Math.round(b.rare * (1 + ACT_REWARD.extra * f));
+    if (b.keys) b.keys += Math.floor(f / 2);
+  }
+  if (up) b.chestUp = up[1];
+  b.reach = layer === CAMPAIGN.layers ? act + 1 : act;
+  return b;
+}
 function rollReward(type, layer, act, rng) {
   const pick = list => list[Math.floor(rng() * list.length)];
   const roll = spec => Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, pick(v)]));
-  if (type === 'boss') return { kind: 'boss', bonus: roll(layer === CAMPAIGN.layers ? NODE_BONUS.final : NODE_BONUS.boss) };
-  if (type === 'elite') return { kind: 'elite', bonus: roll(pick(NODE_BONUS.elite)) };
-  return { kind: 'raid', bonus: null };
+  let bonus = null;
+  if (type === 'boss') bonus = roll(layer === CAMPAIGN.layers ? NODE_BONUS.final : NODE_BONUS.boss);
+  else if (type === 'elite') bonus = roll(pick(NODE_BONUS.elite));
+  return { kind: type, bonus: actBonus(bonus, type, layer, act) };
 }
 function bonusText(b) {
   const p = [];
+  if (b.coins) p.push(`${b.coins} 🪙`);
   if (b.potions) p.push(`${b.potions} 🧪`);
   if (b.keys) p.push(`${b.keys} 🔑`);
   if (b.rare) p.push(T`${b.rare} cartas raras o mejores`);
   return p.join(' · ');
 }
 function rewardText(r) {
-  const mvp = raidChest(true, true, r.kind);
+  const up = r.bonus && r.bonus.chestUp, win = raidChest(true, false, r.kind, up), mvp = raidChest(true, true, r.kind, up);
   const mvpName = { plata: T('plata'), oro: T('oro') }[mvp] || CHESTS[mvp].name;   // «Cofre de plata» → «plata»
-  return T`${ico('cofre_bronce', 24)} Cofre de bronce · MVP: ${ico('cofre_' + mvp, 24)} ${mvpName}` +
-    T(' · 1 carta por cada unidad tuya') + (r.bonus ? T`<div class="node-bonus">Extra para todos: <b>${bonusText(r.bonus)}</b></div>` : '');
+  const extra = r.bonus && bonusText(r.bonus);
+  return `${ico('cofre_' + win, 24)} ${CHESTS[win].name} · ` + T`MVP: ${ico('cofre_' + mvp, 24)} ${mvpName}` +
+    T(' · 1 carta por cada unidad tuya') + (extra ? T`<div class="node-bonus">Extra para todos: <b>${extra}</b></div>` : '');
 }
 function rewardIcon(r) {                // nombre del icono (assets/ui)
   const b = r.bonus;
@@ -136,7 +201,7 @@ function generateCampaign(seed, act) {
       // para que las campañas ya empezadas conserven sus mapas y enemigos
       if (type === 'elite') rng(); else if (type !== 'boss' && rng() < 0.3) rng();
       node.reward = rollReward(type, L, act, mulberry32(node.mapSeed * 7 + 13));
-      node.enemies = nodeEnemies(node, act, rng);
+      node.enemies = nodeEnemies(node, act, rng, seed);
       node.diff = nodeDifficulty(L, act, type);
       nodes.push(node);
     }
