@@ -219,6 +219,13 @@ I18N.add({
   'Aleatorio': ['Random', 'Aléatoire'],
   'Según la seed': ['From the seed', 'Selon la seed'],
   'Versión {0}': ['Version {0}', 'Version {0}'],
+  // escena del menú (menu_escena.js)
+  '¡Achís!': ['Achoo!', 'Atchoum !'], '¡Socorro!': ['Help!', 'Au secours !'], '¡A por él!': ['Get him!', 'Attrapez-le !'],
+  '¡Mamá!': ['Mommy!', 'Maman !'], '¡Un, dos!': ['Left, right!', 'Une, deux !'], '¡Esperad!': ['Wait for me!', 'Attendez-moi !'],
+  '¡En guardia!': ['En garde!', 'En garde !'], '¡Grr!': ['Grr!', 'Grr !'], '¿Qué?': ['What?', 'Quoi ?'], '¡Ay!': ['Ouch!', 'Aïe !'],
+  '¿Eh?': ['Huh?', 'Hein ?'], '¡Ja, ja!': ['Ha ha!', 'Ha ha !'], '¡Ese!': ['That one!', 'Lui !'], '¡Alto!': ['Halt!', 'Halte !'],
+  '¡Uy!': ['Oops!', 'Oups !'], '¡Ejem!': ['Ahem!', 'Hum hum !'], 'Perdón…': ['Sorry…', 'Pardon…'], '¿Y la pelea?': ['No fight?', 'Et le combat ?'],
+  '¡Je!': ['Heh!', 'Hé hé !'], '¡Oye!': ['Hey!', 'Hé !'], '¡Bu!': ['Boo!', 'Bouh !'], '¡Mía!': ['Mine!', 'À moi !'], '¡Je, je!': ['Hehe!', 'Hé hé !'], '¡Eh!': ['Hey!', 'Eh !'], '¡Hey!': ['Hey!', 'Hé !'], '¡Ja!': ['Ha!', 'Ha !'], '¡A la raid!': ['To the raid!', 'Au raid !'],
   'Se está recuperando: podrás volver a colocarlo cuando acabe': ['Recovering: you can place it again when it ends', 'En récupération : tu pourras le replacer à la fin'],
   '{0} se está recuperando: vuelve en {1}.': ['{0} is recovering: back in {1}.', '{0} récupère : de retour dans {1}.'],
   'Ese personaje aún se está recuperando.': ['That character is still recovering.', 'Ce personnage récupère encore.'],

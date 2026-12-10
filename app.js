@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.36 · 10/12/2026';
+const GAME_VERSION = '0.37 · 10/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -113,6 +113,7 @@ const PHASE = { prep: T('Preparación'), battle: T('En batalla'), result: T('Ter
 function go(screen, quiet = false) {
   const changed = S.screen !== screen;
   S.screen = screen;
+  if (screen !== 'menu') MenuEscena.stop();
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== 'scr-' + screen));
   document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === (screen === 'pago' ? 'tienda' : screen)));
   // hasta que cargan los sprites y los mapas solo se cambia de pantalla; init() la dibuja al terminar
@@ -138,18 +139,8 @@ function renderMenu() {
   $('playerName').value = P.name;
   $('menuStats').textContent = T`${P.stats.raids} raids · ${P.stats.wins} victorias · ${P.stats.chests} cofres abiertos`;
   $('gameVersion').textContent = T`Versión ${GAME_VERSION}`;
-  $('menuChars').innerHTML = Object.keys(TYPES).map(t => portrait(t, 80)).join('');
-  $('menuChars').querySelectorAll('canvas').forEach((c, i) => c.style.setProperty('--i', i));
+  MenuEscena.start();      // historias animadas de héroes y enemigos (menu_escena.js)
 }
-$('menuChars').addEventListener('click', e => {
-  const c = e.target.closest('canvas'); if (!c) return;
-  c.classList.remove('jump'); void c.offsetWidth; c.classList.add('jump');
-  setTimeout(() => c.classList.remove('jump'), 560);
-  const r = c.getBoundingClientRect();
-  Juice.burst(r.left + r.width / 2, r.bottom - 6, { n: 10, colors: ['#c9b48a', '#8a7a5a'], speed: 140, gravity: 400, size: 4, life: 0.5, spread: 2, dir: -Math.PI / 2 });
-  setTimeout(() => Juice.burst(r.left + r.width / 2, r.top + 10, { n: 8, shape: 'star', speed: 180, gravity: 200, size: 7, life: 0.6 }), 220);
-  Juice.sfx('placeEpic');
-});
 const muteIcon = () => { $('muteBtn').innerHTML = ico(Juice.muted ? 'sonido_off' : 'sonido_on', 32); };
 $('muteBtn').onclick = () => { Juice.setMuted(!Juice.muted); muteIcon(); };
 muteIcon();

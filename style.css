@@ -45,7 +45,6 @@ canvas.portrait { image-rendering: pixelated; }
 .hero { max-width: 640px; margin: 0 auto; padding: 50px 20px; text-align: center; }
 .hero h1 { font-size: 60px; margin: 0; color: #f3c45a; letter-spacing: 3px; text-shadow: 0 4px 0 #7a4f10, 0 10px 30px #000; }
 .tagline { color: #c9c4b6; font-size: 18px; }
-.menu-chars { display: flex; justify-content: center; gap: 24px; margin: 24px 0; }
 .namefield { display: flex; flex-direction: column; gap: 6px; align-items: center; color: #9a968a; font-size: 13px; }
 .namefield input { text-align: center; font-size: 18px; width: 260px; }
 .menu-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 24px auto; max-width: 440px; }
@@ -263,11 +262,6 @@ select { background: #151820; border: 1px solid #353a48; color: #e8e4d8; border-
   filter: drop-shadow(0 4px 0 #7a4f10) drop-shadow(0 10px 20px #000); animation: titleShine 4s linear infinite, titleIn .8s cubic-bezier(.3,1.6,.5,1); }
 @keyframes titleShine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @keyframes titleIn { from { transform: scale(.3) rotate(-6deg); opacity: 0; } }
-.menu-chars { flex-wrap: wrap; gap: 10px 16px; }
-.menu-chars canvas { cursor: pointer; animation: bob 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.27s);
-  filter: drop-shadow(0 6px 4px #0008); transition: filter .2s; }
-.menu-chars canvas:hover { filter: drop-shadow(0 6px 4px #0008) drop-shadow(0 0 12px #f3c45a); }
-.menu-chars canvas.jump { animation: jump .55s cubic-bezier(.3,1.4,.5,1); }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes jump { 0% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(2px) scale(1.15, .85); } 50% { transform: translateY(-30px) scale(.92, 1.1) rotate(8deg); }
   85% { transform: translateY(0) scale(1.1, .9); } 100% { transform: translateY(0) scale(1); } }
@@ -761,8 +755,6 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
   .hero { padding: 18px 10px; }
   .hero h1 { font-size: 40px; letter-spacing: 1px; }
   .tagline { font-size: 14px; }
-  .menu-chars { gap: 4px 8px; margin: 14px 0; }
-  .menu-chars canvas { width: 46px !important; height: 46px !important; }
   .tw-btn.big { min-width: 0; width: 100%; font-size: 16px; }
   .menu-buttons { grid-template-columns: 1fr 1fr; gap: 8px; }
   .btn.big { min-width: 0; font-size: 13px; padding: 10px 4px; white-space: normal; line-height: 1.15; text-align: center; }
@@ -899,3 +891,6 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .logo img { height: 38px; width: auto; display: block; }
 .ld-logo { width: 579px; max-width: 92vw; height: auto; image-rendering: pixelated; }
 @media (max-width: 760px) { .logo img { height: 30px; } }
+
+/* ---------- Escena del menú (menu_escena.js) ---------- */
+.menu-scene { display: block; width: min(960px, 100%); height: auto; margin: 10px auto 18px; image-rendering: pixelated; cursor: pointer; }
