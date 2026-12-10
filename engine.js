@@ -1351,7 +1351,7 @@ class Raid {
       const rise = f.huge ? f.t * 14 : f.t * 40 * UI_K + (f.big ? 4 : 0), x = f.x + (f.vx || 0) * f.t;
       const txt = /[a-z]/i.test(f.text) ? T(f.text) : f.text;   // «¡A la espada!»…: se guardan en español y se traducen aquí
       ctx.globalAlpha = Math.min(1, (life - f.t) / 0.35); ctx.textAlign = 'center';
-      ctx.font = `900 ${Math.round((15 * UI_K + 2) * pop)}px Segoe UI, sans-serif`;
+      ctx.font = `900 ${Math.round((15 * UI_K + 2) * pop)}px PixelRaid, Segoe UI, sans-serif`;
       ctx.lineWidth = f.big ? 4 : 3; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(txt, x, f.y - rise);
       ctx.fillStyle = f.color; ctx.fillText(txt, x, f.y - rise);
     });
@@ -1363,7 +1363,7 @@ class Raid {
   drawHud(ctx) {
     const info = this.phase === 'prep' && !this.campaign;   // línea extra: cuándo puede lanzarla el streamer
     ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, W / 2 - 250, 10, 500, info ? 54 : 44, 12); ctx.fill();
-    ctx.textAlign = 'center'; ctx.font = 'bold 20px Segoe UI, sans-serif';
+    ctx.textAlign = 'center'; ctx.font = 'bold 20px PixelRaid, Segoe UI, sans-serif';
     const phaseTxt = { prep: T('PREPARACIÓN'), battle: T('¡BATALLA!'), result: this.result && this.result.win ? T('VICTORIA') : T('DERROTA') }[this.phase];
     ctx.fillStyle = this.phase === 'battle' ? '#ff7a5a' : '#f3c45a';
     fitText(ctx, `${this.campaign ? this.campaign.title : T`Raid de ${this.captain}`} · ${phaseTxt}`, W / 2 - 40, info ? 36 : 39, 380, 'bold', 20);
@@ -1371,23 +1371,23 @@ class Raid {
     const urgent = t <= 10 && this.phase !== 'result';
     ctx.fillStyle = urgent ? '#ff5a5a' : '#fff';
     const tx = W / 2 + 200, ty = info ? 36 : 39;
-    ctx.font = 'bold 20px Segoe UI, sans-serif';
+    ctx.font = 'bold 20px PixelRaid, Segoe UI, sans-serif';
     ctx.save(); ctx.translate(tx, ty - 7);
     if (urgent) { const z = 1 + 0.35 * Math.max(0, 1 - (Math.ceil(this.timer) - this.timer) * 3); ctx.scale(z, z); }
     ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 0, 7); ctx.restore();
     if (info) {
       const el = this.prepElapsed, early = el < LAUNCH_MIN;
-      ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = early ? '#c9c2b0' : '#ffcf6a';
+      ctx.font = '12px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = early ? '#c9c2b0' : '#ffcf6a';
       fitText(ctx, early ? T`El streamer podrá lanzarla en ${mmss(LAUNCH_MIN - el)} · si no, empieza sola en ${mmss(this.timer)}`
         : T`El streamer puede lanzarla en cualquier momento · como tarde en ${mmss(this.timer)}`, W / 2, 56, 490, '', 12);
     }
-    ctx.textAlign = 'left'; ctx.font = '12px Segoe UI, sans-serif';
+    ctx.textAlign = 'left'; ctx.font = '12px PixelRaid, Segoe UI, sans-serif';
     ctx.fillStyle = '#0d0f14aa'; roundRect(ctx, 10, H - 30, 230, 22, 6); ctx.fill();
     ctx.fillStyle = '#d8d2c0'; ctx.fillText(`${this.map.biomeName} · seed ${this.map.seed}`, 18, H - 15);
     ctx.textAlign = 'center';
     const a = this.units.filter(u => u.team === 'ally' && !u.dead).length;
     const e = this.units.filter(u => u.team === 'enemy' && !u.dead).length;
-    ctx.font = 'bold 16px Segoe UI, sans-serif';
+    ctx.font = 'bold 16px PixelRaid, Segoe UI, sans-serif';
     ctx.fillStyle = '#0d0f14cc'; roundRect(ctx, 14, 14, 150, 34, 10); ctx.fill(); roundRect(ctx, W - 164, 14, 150, 34, 10); ctx.fill();
     const hudIcon = (n, x) => { const im = uiImg(n); if (im) ctx.drawImage(im, x, 15, 32, 32); };
     hudIcon('nav_personajes', 18); hudIcon('nodo_elite', W - 160);
@@ -1397,11 +1397,11 @@ class Raid {
       const s = this.share, w = 310, x = W - w - 14, y = H - 66;
       ctx.fillStyle = '#0d0f14dd'; roundRect(ctx, x, y, w, 56, 10); ctx.fill();
       ctx.strokeStyle = '#9146ff'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.textAlign = 'left'; ctx.font = 'bold 13px Segoe UI, sans-serif'; ctx.fillStyle = '#c9b8ff';
-      ctx.font = '900 28px Consolas, monospace'; const cw = ctx.measureText(s.code).width;
+      ctx.textAlign = 'left'; ctx.font = 'bold 13px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = '#c9b8ff';
+      ctx.font = '900 28px PixelRaid, Consolas, monospace'; const cw = ctx.measureText(s.code).width;
       fitText(ctx, T('¡ÚNETE A LA RAID!'), x + 12, y + 23, w - 34 - cw, 'bold', 13);
-      ctx.font = '12px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8'; ctx.fillText(s.site, x + 12, y + 43);
-      ctx.textAlign = 'right'; ctx.font = '900 28px Consolas, monospace'; ctx.lineJoin = 'round';
+      ctx.font = '12px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8'; ctx.fillText(s.site, x + 12, y + 43);
+      ctx.textAlign = 'right'; ctx.font = '900 28px PixelRaid, Consolas, monospace'; ctx.lineJoin = 'round';
       ctx.lineWidth = 4; ctx.strokeStyle = '#7a4f10'; ctx.strokeText(s.code, x + w - 12, y + 38);
       ctx.fillStyle = '#ffd86a'; ctx.fillText(s.code, x + w - 12, y + 38);
       ctx.textAlign = 'center';
@@ -1416,7 +1416,7 @@ class Raid {
       ctx.fillStyle = this.bossHitT > 0.15 ? '#ffffff' : '#ffd86a'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hpShow ?? boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#e8453c'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 8);
       ctx.fillStyle = '#ffffff33'; ctx.fillRect(bx, by, bw * Math.max(0, boss.hp) / boss.maxHp, 3);
-      ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(T`${T(boss.owner || 'Jefe')} · nv.${boss.lvl}`, cx, by - 5);
+      ctx.font = 'bold 12px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = '#ffb0a0'; ctx.fillText(T`${T(boss.owner || 'Jefe')} · nv.${boss.lvl}`, cx, by - 5);
     });
     if (this.phase === 'battle' && this.bannerT < 1.8) {          // «¡A la batalla!»
       const bt = this.bannerT, inK = Math.min(1, bt / 0.25), out = Math.max(0, (bt - 1.3) / 0.5);
@@ -1424,7 +1424,7 @@ class Raid {
       ctx.save(); ctx.globalAlpha = Math.min(1, inK * 2) * (1 - out);
       ctx.fillStyle = '#0008'; ctx.fillRect(0, H / 2 - 60 * (1 - out), W, 120 * (1 - out));
       ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.rotate(-0.04 * (1 - inK));
-      ctx.font = '900 72px Segoe UI, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.font = '900 72px PixelRaid, Segoe UI, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       const go = T('¡A LA BATALLA!'), gw = ctx.measureText(go).width;
       if (gw > W - 80) ctx.scale((W - 80) / gw, (W - 80) / gw);
       ctx.lineWidth = 10; ctx.strokeStyle = '#3a0c06'; ctx.strokeText(go, 0, 0);
@@ -1446,10 +1446,10 @@ class Raid {
       ctx.scale(z, z);
       ctx.fillStyle = '#0d0f14e8'; roundRect(ctx, -230, -70, 460, 140, 16); ctx.fill();
       ctx.strokeStyle = win ? '#f3c45a' : '#e26050'; ctx.lineWidth = 3; ctx.stroke();
-      ctx.font = '900 46px Segoe UI, sans-serif'; ctx.lineJoin = 'round';
+      ctx.font = '900 46px PixelRaid, Segoe UI, sans-serif'; ctx.lineJoin = 'round';
       ctx.lineWidth = 7; ctx.strokeStyle = win ? '#7a4f10' : '#4a1010'; ctx.strokeText(win ? T('¡VICTORIA!') : T('DERROTA'), 0, -12);
       ctx.fillStyle = win ? '#f3c45a' : '#e26050'; ctx.fillText(win ? T('¡VICTORIA!') : T('DERROTA'), 0, -12);
-      ctx.font = '16px Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8';
+      ctx.font = '16px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = '#e8e4d8';
       if (this.result.mvp) {
         const label = T`MVP: ${this.result.mvp}`, tw = ctx.measureText(label).width, im = uiImg('nodo_jefe');
         if (im) ctx.drawImage(im, -tw / 2 - 30, 2, 24, 24);
@@ -1466,7 +1466,7 @@ function easeOutBack(k) { const c = 1.9; return 1 + (c + 1) * (k - 1) ** 3 + c *
 function setState(u, s) { if (u.state !== s) { u.state = s; u.animT = 0; } }
 function faceDir(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
 /** fillText que encoge la letra si el texto (traducido) no cabe en `maxW` px. */
-function fitText(ctx, text, x, y, maxW, weight, px, family = 'Segoe UI, sans-serif') {
+function fitText(ctx, text, x, y, maxW, weight, px, family = 'PixelRaid, Segoe UI, sans-serif') {
   let size = px;
   ctx.font = `${weight} ${size}px ${family}`.trim();
   const w = ctx.measureText(text).width;
@@ -1486,7 +1486,7 @@ function drawZones(ctx, map) {
   ctx.fillStyle = 'rgba(220,40,60,0.10)';
   roundRect(ctx, E.x, E.y, E.w, E.h, 14); ctx.fill();
   ctx.strokeStyle = '#ff8a8a'; ctx.stroke(); ctx.setLineDash([]);
-  ctx.font = 'bold 14px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#dcebff';
+  ctx.font = 'bold 14px PixelRaid, Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#dcebff';
   fitText(ctx, T('ZONA DE DESPLIEGUE'), A.x + A.w / 2, A.y + 22, A.w - 16, 'bold', 14);
   // flecha con la dirección del ataque
   const d = map.dir, cx = A.x + A.w / 2 + d.x * (A.w / 2 + 34), cy = A.y + A.h / 2 + d.y * (A.h / 2 + 34);
@@ -1579,7 +1579,7 @@ function drawBars(ctx, u) {
   ctx.fillStyle = u.team === 'ally' ? '#4cd964' : '#e8453c';
   ctx.fillRect(bx, by, bw * u.hp / u.maxHp, bh);
   if (u.owner) {
-    ctx.font = `bold ${Math.round((u.boss ? 13 : 11) * UI_K + 2)}px Segoe UI, sans-serif`; ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.round((u.boss ? 13 : 11) * UI_K + 2)}px PixelRaid, Segoe UI, sans-serif`; ctx.textAlign = 'center';
     const label = `${u.captain && !u.boss ? '★ ' : ''}${u.epic ? '✦ ' : ''}${u.team === 'enemy' ? T(u.owner) : u.owner} · ${u.lvl}`;
     ctx.lineWidth = 3; ctx.strokeStyle = '#000c'; ctx.strokeText(label, u.x, by - 3);
     ctx.fillStyle = u.boss ? '#ff9a7a' : u.player ? '#ffd86a' : u.epic ? '#d9b0ff' : '#ffffff';

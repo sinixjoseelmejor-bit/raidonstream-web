@@ -1,3 +1,7 @@
+/* Fuente pixel del juego (tools/pixellab/fuente.py): em = 10 píxeles del dibujo, nítida a 10, 20, 30px…
+   Rango de pesos para que el navegador no le invente una negrita borrosa. */
+@font-face { font-family: 'PixelRaid'; src: url(assets/ui/fuente/pixelraid.ttf) format('truetype');
+  font-weight: 100 900; font-display: block; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #14161c; color: #e8e4d8;
   font-family: "Segoe UI", system-ui, sans-serif; }

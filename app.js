@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.33 · 10/12/2026';
+const GAME_VERSION = '0.34 · 10/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -871,7 +871,8 @@ function loop(now) {
 (async function init() {
   // pantalla de carga: hojas de personajes y enemigos (idle, walk, attack) más las piezas de los mapas
   Loader.expect((Object.keys(TYPES).length + Object.keys(ENEMY_DEFS).length) * Object.keys(ANIM).length + mapAssetNames().length);
-  try { await Promise.all([loadSprites(), loadMapAssets()]); Loader.finish(); }
+  // la fuente pixel (assets/ui/fuente) tiene que estar lista antes de escribir en el canvas
+  try { await Promise.all([loadSprites(), loadMapAssets(), document.fonts && document.fonts.load('10px PixelRaid')]); Loader.finish(); }
   catch (err) { Loader.fail(); document.body.innerHTML = `<p style="padding:20px">${T`⚠ ${esc(err.message)}. Abre el juego con un servidor local (ver README).`}</p>`; return; }
   S.raids = (DEMO_RAIDS ? CAPTAINS : []).map((c, i) => {
     const r = new Raid({ id: i + 1, ...c });
