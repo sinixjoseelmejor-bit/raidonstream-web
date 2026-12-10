@@ -218,4 +218,5 @@ I18N.add({
   // ---------- Generador de mapas ----------
   'Aleatorio': ['Random', 'Aléatoire'],
   'Según la seed': ['From the seed', 'Selon la seed'],
+  'Versión {0}': ['Version {0}', 'Version {0}'],
 });

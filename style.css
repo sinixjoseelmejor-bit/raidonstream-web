@@ -691,6 +691,7 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .pay-price { font-size: 28px; font-weight: 700; color: #f3c45a; }
 .pay-soon { font-size: 22px; font-weight: 700; color: #ff9b6a; background: #3a2420; border: 2px dashed #ff9b6a88;
   border-radius: 10px; padding: 10px 18px; }
+.game-version { margin: 6px 0 0; font-size: 11px; color: #6f6a5e; text-align: center; letter-spacing: .5px; }
 .legal-links { margin-top: 14px; font-size: 12px; color: #9a9486; text-align: center; }
 .legal-links a, .pay-check a { color: #f0d79a; }
 .pay-check { color: #e6e1d6; text-align: left; font-size: 13px; line-height: 1.4; align-items: flex-start; gap: 8px; }

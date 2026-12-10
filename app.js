@@ -23,6 +23,8 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 // ---------- Perfil ----------
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
+// versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
+const GAME_VERSION = '0.31 · 10/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -135,6 +137,7 @@ function renderWallet() {
 function renderMenu() {
   $('playerName').value = P.name;
   $('menuStats').textContent = T`${P.stats.raids} raids · ${P.stats.wins} victorias · ${P.stats.chests} cofres abiertos`;
+  $('gameVersion').textContent = T`Versión ${GAME_VERSION}`;
   $('menuChars').innerHTML = Object.keys(TYPES).map(t => portrait(t, 80)).join('');
   $('menuChars').querySelectorAll('canvas').forEach((c, i) => c.style.setProperty('--i', i));
 }
