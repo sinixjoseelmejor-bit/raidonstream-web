@@ -418,6 +418,42 @@ img.ico.inline { height: 1.45em; width: auto; vertical-align: -0.38em; image-ren
 @keyframes openPop { 0% { transform: scale(1.35, .7); } 60% { transform: scale(.92, 1.12); } 100% { transform: none; } }
 .chest-stage { height: 220px; }
 
+/* Apertura de cofre legible: halo detrás, texto en placa, sin partículas encima */
+.chest-stage.charging .chest { animation: charge2 .65s ease-in forwards; }
+@keyframes charge2 { 0% { transform: none; } 25% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) scale(1.04); }
+  75% { transform: rotate(-3deg) scale(1.08); } 100% { transform: scale(1.12); } }
+.chest-stage.open .chest-glow { width: 320px; height: 320px; opacity: 0; transition: all .6s ease-out; }
+.modal-box .rays { opacity: .18; animation-duration: 16s; }
+.loot-dots { display: flex; justify-content: center; gap: 6px; margin: 2px 0 4px; }
+.loot-dots i { width: 9px; height: 9px; background: #3a3f4c; box-shadow: 0 0 0 2px #000; }
+.loot-dots i.done { background: #8a7140; }
+.loot-dots i.now { background: #ffe07a; transform: scale(1.3); }
+.reward { height: 170px; display: flex; align-items: center; justify-content: center; padding: 0; }
+.reward .rays { top: 50%; }
+.reward > .reward-ring { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, transparent) 0%, transparent 68%); animation: ringIn .5s ease-out; }
+@keyframes ringIn { from { transform: scale(.2); opacity: 0; } }
+.reward.rare .reward-ring { animation: ringIn .5s ease-out, ringPulse 1.4s .5s ease-in-out infinite; }
+@keyframes ringPulse { 50% { transform: scale(1.15); opacity: .7; } }
+.reward-icon { position: relative; line-height: 0; flex: none; }
+.reward.pop .reward-icon { animation: rewardUp .5s cubic-bezier(.25,1.5,.5,1); }
+.reward.pop .big-icon, .reward.pop canvas { animation: none; }
+@keyframes rewardUp { 0% { transform: translateY(50px) scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.reward.rare .reward-icon { filter: drop-shadow(0 0 10px var(--rc)); }
+.reward-plate { margin: 6px auto 4px; padding: 8px 14px; max-width: 320px; background: #0d0f14e6; border: 2px solid color-mix(in srgb, var(--rc) 70%, #000);
+  box-shadow: 0 0 0 2px #000, 0 4px 0 #000; animation: plateIn .35s .15s ease-out backwards; }
+@keyframes plateIn { from { transform: translateY(10px); opacity: 0; } }
+.reward-plate .reward-text { margin: 0; font-size: 24px; line-height: 1.2; animation: none; text-shadow: 0 2px 0 #000; }
+.reward-plate .reward-rarity { animation: none; font-size: 13px; margin-bottom: 2px; text-shadow: 0 1px 0 #000; }
+.loot-foot { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 30px; }
+.loot-foot .tap-hint { margin: 0; }
+.reward-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
+.reward-list li { background: #0d0f14cc; border: 2px solid #2a2e38; padding: 4px 8px; font-size: 15px; line-height: 1.15; }
+.reward-list li.has-rar { border-color: color-mix(in srgb, var(--rc) 70%, #000); }
+.reward-list li small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+@media (max-width: 480px) { .reward-list { grid-template-columns: 1fr; } .reward { height: 150px; } .reward-plate .reward-text { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .reward-ring, .reward.pop .reward-icon, .reward-plate { animation: none !important; } }
+
 /* Campaña: iconos en los nodos */
 .cn image { image-rendering: pixelated; pointer-events: none; }
 .cn.locked image.ci-img { filter: grayscale(.6) brightness(.8); }

@@ -99,8 +99,9 @@ function portrait(type, size = 64, epic = false) {
 function animatePortraits() {
   const f = Math.floor(performance.now() / 220) % 4;
   document.querySelectorAll('canvas.portrait').forEach(c => {
+    const s = sprites[c.dataset.type]; if (!s || !s.idle) return;      // aún cargando: se dibuja en el siguiente frame
     const x = c.getContext('2d'); x.clearRect(0, 0, 32, 32);
-    x.drawImage(sprites[c.dataset.type].idle[c.dataset.epic ? 'epic' : 'ally'], f * FRAME, 0, FRAME, FRAME, 0, 0, 32, 32);
+    x.drawImage(s.idle[c.dataset.epic ? 'epic' : 'ally'], f * FRAME, 0, FRAME, FRAME, 0, 0, 32, 32);
   });
 }
 const fmtTime = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -112,7 +113,8 @@ function go(screen, quiet = false) {
   S.screen = screen;
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== 'scr-' + screen));
   document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === (screen === 'pago' ? 'tienda' : screen)));
-  ({ menu: renderMenu, lobby: renderLobby, raid: renderRaidScreen, personajes: renderChars, cofres: renderChests, tienda: renderShop,
+  // hasta que cargan los sprites y los mapas solo se cambia de pantalla; init() la dibuja al terminar
+  if (S.ready || screen === 'menu') ({ menu: renderMenu, lobby: renderLobby, raid: renderRaidScreen, personajes: renderChars, cofres: renderChests, tienda: renderShop,
      mapas: renderMapScreen, campana: renderCampaign, pago: renderCheckout }[screen] || (() => {}))();
   if (quiet) return;
   // juice: la pantalla entra deslizándose y las tarjetas aparecen una tras otra
@@ -622,22 +624,27 @@ async function openChest(key, free = false) {
         <p class="muted tap-hint">${T('Toca para abrir')}</p>`;
       setTimeout(() => { Juice.sfx('chestHit'); const st = box.querySelector('.chest-stage'); if (st && !busy) st.classList.add('idle'); }, 420);
     } else if (step < items.length) {
+      // una recompensa cada vez: icono grande sobre un halo, y el texto en una placa sin partículas encima
       const it = items[step], rar = rarityOf(it), rc = rar ? rar.color : it.icon === '🧪' ? '#c58aff' : '#f3c45a';
-      box.innerHTML = `<h2>${title}</h2><div class="reward pop"><div class="rays" style="--rc:${rc}"></div>
-        ${it.type ? portrait(it.type, 128) : `<div class="big-icon">${ico(it.img, 128)}</div>`}
-        ${rar ? `<div class="reward-rarity" style="color:${rar.color}">${rar.name}</div>` : ''}
-        <div class="reward-text">${it.text}</div></div><p class="muted tap-hint">${T`${items.length - step - 1} restantes · toca para continuar`}</p>`;
-      animatePortraits();
       const rare = rar && rar.weight <= 2;
+      box.innerHTML = `<h2>${title}</h2>
+        <div class="loot-dots">${items.map((_, n) => `<i class="${n < step ? 'done' : n === step ? 'now' : ''}"></i>`).join('')}</div>
+        <div class="reward pop ${rare ? 'rare' : ''}" style="--rc:${rc}"><div class="rays"></div><div class="reward-ring"></div>
+          <div class="reward-icon">${it.type ? portrait(it.type, 128) : `<div class="big-icon">${ico(it.img, 128)}</div>`}</div></div>
+        <div class="reward-plate" style="--rc:${rc}">
+          ${rar ? `<div class="reward-rarity" style="color:${rar.color}">${rar.name}</div>` : ''}
+          <div class="reward-text">${it.text}</div></div>
+        <div class="loot-foot"><span class="muted tap-hint">${T`${items.length - step - 1} restantes · toca para continuar`}</span>
+          ${items.length - step > 2 ? `<button class="btn tiny" id="lootSkip">${T('Ver todo')}</button>` : ''}</div>`;
+      animatePortraits();
       Juice.sfx(rare ? 'revealBig' : it.type ? 'card' : it.icon === '🪙' ? 'coin' : it.icon === '🧪' ? 'potion' : 'reveal');
-      setTimeout(() => {
-        const el = box.querySelector('.reward canvas, .reward .big-icon');
-        Juice.burstEl(el, { n: rare ? 60 : 30, colors: [rc, '#ffffff', rc], shape: rare ? 'star' : 'sq', speed: rare ? 520 : 360, size: rare ? 9 : 6 });
-        if (rare) Juice.shake(box);
-      }, 260);
+      const sk = $('lootSkip');
+      if (sk) sk.onclick = ev => { ev.stopPropagation(); step = items.length; show(); };
     } else {
-      box.innerHTML = `<h2>${T('¡Recompensas!')}</h2><ul class="reward-list">${items.map((i, n) =>
-        `<li style="--i:${n}">${i.type ? portrait(i.type, 40) : `<span class="mid-icon">${ico(i.img, 32)}</span>`} ${i.text}</li>`).join('')}</ul>
+      box.innerHTML = `<h2>${T('¡Recompensas!')}</h2><ul class="reward-list">${items.map((i, n) => {
+        const rar = rarityOf(i);
+        return `<li style="--i:${n};${rar ? `--rc:${rar.color}` : ''}" class="${rar ? 'has-rar' : ''}">${i.type ? portrait(i.type, 44) : `<span class="mid-icon">${ico(i.img, 36)}</span>`}
+          <span>${i.text}${rar ? `<small style="color:${rar.color}">${rar.name}</small>` : ''}</span></li>`; }).join('')}</ul>
         <button class="btn primary" id="modalClose">${T('¡Genial!')}</button>`;
       animatePortraits();
       Juice.sfx('buy');
@@ -657,13 +664,14 @@ async function openChest(key, free = false) {
       busy = true;
       const stage = box.querySelector('.chest-stage');
       stage.classList.remove('idle'); stage.classList.add('charging'); Juice.sfx('charge');
+      box.querySelector('.tap-hint').style.visibility = 'hidden';
       setTimeout(() => {
         stage.classList.remove('charging'); stage.classList.add('open');
-        Juice.sfx('chestOpen'); Juice.shake(box);
-        Juice.burstEl(stage, { n: 70, speed: 700, shape: 'star', size: 10 });
-        Juice.burstEl(stage, { n: 40, colors: [c.color, '#ffffff', '#ffe07a'], speed: 500 });
-      }, 750);
-      setTimeout(() => { busy = false; step++; show(); }, 1150);
+        Juice.sfx('chestOpen');
+        // pocas chispas, hacia arriba y cortas: se han ido antes de que salga la primera recompensa
+        Juice.burstEl(stage.querySelector('.chest'), { n: 26, colors: [c.color, '#ffffff', '#ffe07a'], speed: 420, spread: 1.6, life: 0.55, size: 7 });
+      }, 650);
+      setTimeout(() => { busy = false; step++; show(); }, 1350);
       return;
     }
     if (step < items.length) { step++; show(); }
@@ -849,7 +857,8 @@ function loop(now) {
   });
   Juice.isVisible = r => S.screen === 'raid' && S.current === r.id;
   renderWallet();
-  go('menu');
+  S.ready = true;
+  go(S.screen, S.screen !== 'menu');   // si ya se ha ido a otra pantalla mientras cargaba, se queda en ella
   requestAnimationFrame(loop);
   mpBoot();
 })();

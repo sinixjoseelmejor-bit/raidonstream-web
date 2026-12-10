@@ -75,6 +75,7 @@ I18N.add({
   'Nuevo pergamino en {0} d {1} h': ['New scroll in {0} d {1} h', 'Nouveau parchemin dans {0} j {1} h'],
   'Ya lo has comprado esta semana.': ['You already bought it this week.', 'Tu l’as déjà acheté cette semaine.'],
   'Solo personajes legendarios.': ['Legendary characters only.', 'Personnages légendaires uniquement.'],
+  'Ver todo': ['Show all', 'Tout voir'],
   'Esa oferta no existe.': ['That offer does not exist.', 'Cette offre n’existe pas.'],
   'Pido la entrega inmediata y acepto perder mi derecho de desistimiento en cuanto se active el espacio de raid.': ['I request immediate delivery and accept losing my right of withdrawal as soon as the raid slot is activated.', 'Je demande la livraison immédiate et j’accepte de perdre mon droit de rétractation dès que l’emplacement de raid est activé.'],
   'Ofertas nuevas en {0}': ['New offers in {0}', 'Nouvelles offres dans {0}'],

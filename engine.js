@@ -261,14 +261,16 @@ function tint(img, color, alpha) {
   x.fillRect(0, 0, c.width, c.height); return c;
 }
 async function loadSprites() {
-  for (const t in TYPES) {
-    sprites[t] = {};
-    for (const a in ANIM) {
+  // todas las hojas a la vez (una a una tardaba varios segundos en la primera visita)
+  await Promise.all(Object.keys(TYPES).map(async t => {
+    const anims = {};
+    await Promise.all(Object.keys(ANIM).map(async a => {
       const img = await loadImg(`personajes/${t}/${t}_${a}.png`);
       // la épica conserva sus colores: se distingue por el tamaño (EPIC_SCALE) y por el ✦ de su nombre
-      sprites[t][a] = { ally: img, enemy: tint(img, '#b01830', 0.45), flash: tint(img, '#ffffff', 0.8), epic: img };
-    }
-  }
+      anims[a] = { ally: img, enemy: tint(img, '#b01830', 0.45), flash: tint(img, '#ffffff', 0.8), epic: img };
+    }));
+    sprites[t] = anims;               // el personaje solo aparece en `sprites` cuando tiene todas sus hojas
+  }));
   // enemigos de campaña: sus hojas en personajes/enemigos/<id>/ (generadas con tools/gen_enemies.py).
   // Si falta alguna, se usa la hoja de un personaje teñida (`sprite` + `tint` en enemies.js).
   await Promise.all(Object.keys(ENEMY_DEFS).map(async k => {
