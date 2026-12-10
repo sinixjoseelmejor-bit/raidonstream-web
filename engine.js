@@ -41,7 +41,7 @@ const ORIENTS = {
   N: { name: T('Sur → Norte'),  dir: { x: 0, y: -1 }, face: 'up',    ally: { x: 330, y: 504, w: 620, h: 180 }, enemy: { x: 360, y: 62,  w: 560, h: 186 } },
 };
 const OPPOSITE = { right: 'left', left: 'right', up: 'down', down: 'up' };
-const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480, web: 400 };   // px/s (× SIZE)
+const PROJ_SPEED = { arrow: 520, fire: 340, bomb: 300, heal: 380, fireball: 420, necro: 360, spark: 450, bullet: 950, shell: 300, bone: 480, web: 400, hex: 300 };   // px/s (× SIZE)
 
 // Atributos base (vida y daño por nivel están en stats.js)
 const TYPES = {
@@ -121,6 +121,40 @@ const TYPES = {
     priority: [], ranged: true, projectile: 'shell', splash: 2, splashBonus: [5, 15, 30, 45, 60], bigMul: 2,
     ability: T('Proyectiles desde 13 casillas: +5–60 de daño en área · ×2 contra jefes, capitanes y épicas'),
     info: T('Dispara muy despacio pero desde casi cualquier sitio. Si el objetivo muere antes de que llegue el obús, explota igual donde caiga.') },
+  // ---- tercera tanda ----
+  petardista: { name: T('Petardista'), desc: T('Asesino'), role: 'assassin', atkSpeed: 1, moveSpeed: 1.5, range: 1, targetRange: 0,
+    priority: [], kamikaze: { r: 2 }, bonusVs: { armored: [0.1, 0.2, 0.3, 0.4, 0.5] },
+    ability: T('Corre hacia el enemigo más cercano y explota: daña a todos a 2 casillas'),
+    info: T('Casi no tiene vida, pero su barril hace muchísimo daño. Explota al llegar o en cuanto lo derriban, así que siempre se lleva a alguien por delante.') },
+  santa:      { name: T('Santa'), desc: T('Apoyo'), role: 'support', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    priority: [], passive: true, aura: { r: 2, roles: ['melee', 'ranged', 'support', 'assassin'], stat: 'rdef', self: true, pct: [0.35, 0.45, 0.55, 0.65, 0.75] },
+    ability: T('Burbuja: los aliados no blindados a 2 casillas reciben 35–75% menos daño a distancia'),
+    info: T('No ataca: sigue a los luchadores y los envuelve en una burbuja de luz que frena flechas, balas y hechizos. Los blindados no la necesitan.') },
+  vampiro:    { name: T('Vampiro'), desc: T('Tanque'), role: 'armored', atkSpeed: 0.77, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], leech: { r: 2, amt: [[2, 3, 5, 7, 9], [4, 7, 10, 14, 20]] }, killHeal: 0.15,
+    ability: T('Cada golpe cura a los vampiros a 2 casillas (él incluido) · al matar recupera un 15% de vida'),
+    info: T('Aguanta mucho y se recupera solo mientras pelea. Varios vampiros juntos se curan unos a otros.') },
+  gladiador:  { name: T('Gladiador'), desc: T('Cuerpo a cuerpo'), role: 'melee', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 2,
+    priority: ['armored'], bonusVs: { armored: [0.1, 0.2, 0.3, 0.4, 0.4] },
+    crowd: { r: 2, max: 5, pct: [[0.05, 0.1, 0.15, 0.2, 0.25], [0.1, 0.15, 0.2, 0.25, 0.3]] }, lastStand: { at: 0.5, dur: 2, cleave: 2 },
+    ability: T('+5–25% daño y velocidad de ataque por cada enemigo cerca (hasta 5) · bajo el 50% de vida, 2 s invencible'),
+    info: T('Cuantos más enemigos le rodean, más rápido y más fuerte pega. La primera vez que baja de la mitad de vida se vuelve invencible 2 s y sus golpes alcanzan a todos a 2 casillas.') },
+  hada:       { name: T('Hada'), desc: T('Apoyo'), role: 'support', atkSpeed: 0.2, moveSpeed: 1.5, range: 3, targetRange: 15,
+    priority: ['armored', 'melee', 'ranged', 'support'], heal: true, healLowest: true, healRadius: 3, ranged: true, projectile: 'heal',
+    ability: T('Cura al aliado más herido y a todos los que tiene a 3 casillas'),
+    info: T('Vuela rápido de un lado a otro buscando al que tiene menos vida. Su curación alcanza una zona más grande que la de la Sanadora.') },
+  sombra:     { name: T('Sombra'), desc: T('Asesino'), role: 'assassin', atkSpeed: 1, moveSpeed: 2, range: 1, targetRange: 0,
+    priority: ['ranged', 'support'], blink: { every: 15, r: [7, 8, 9, 10, 11] }, hideR: 3,
+    ability: T('Cada 15 s aparece junto a un tirador o apoyo enemigo a 7–11 casillas'),
+    info: T('Salta entre las sombras hasta los enemigos que disparan o curan desde atrás. Si no tiene enemigos a 3 casillas, nadie puede apuntarle.') },
+  brujo:      { name: T('Brujo'), desc: T('Apoyo'), role: 'support', atkSpeed: 0.13, moveSpeed: 1, range: 6, targetRange: 6,
+    priority: ['armored', 'melee', 'ranged', 'support'], ranged: true, projectile: 'hex', hex: { slow: 0.5, dur: 13, spirit: 'sideral', max: 4 },
+    ability: T('Maldice a un enemigo (−50% velocidad 13 s) y deja a su lado un espíritu sideral que lucha por ti'),
+    info: T('No hace daño con sus manos: cada orbe que lanza frena al objetivo y hace aparecer un espíritu que le ataca. Puede tener 4 espíritus a la vez.') },
+  matatrolls: { name: T('Matatrolls'), desc: T('Tanque'), role: 'armored', atkSpeed: 1, moveSpeed: 1, range: 1, targetRange: 0,
+    priority: [], defVsRanged: [0.3, 0.4, 0.6, 0.7, 0.7], defVsBrute: [0.3, 0.4, 0.6, 0.7, 0.7], bruteMul: 2, cleave: 1.5,
+    ability: T('Golpes en área · ×2 daño a orcos, trols y ogros · resiste 30–70% de los disparos'),
+    info: T('Un veterano de mil batallas contra los pieles verdes. Su hacha alcanza a todos los que tiene alrededor y, desde el nivel 21 o como épica, también aguanta mejor sus golpes.') },
 };
 for (const t in TYPES) TYPES[t].rarity = UNIT_STATS[t].rarity;
 const RARITY = { Common: { name: T('Común'), color: '#b8b8b8', weight: 4 }, Uncommon: { name: T('Poco común'), color: '#6fd06f', weight: 3 },
@@ -135,6 +169,8 @@ function randomType(rng = Math.random, skip = []) {
 }
 // Atributos de cualquier unidad: personaje del jugador o enemigo de campaña (enemies.js)
 const unitDef = t => TYPES[t] || ENEMY_DEFS[t];
+// Orcos, trols y ogros (los «pieles verdes» contra los que pelea el Matatrolls): `brute: true` o su nombre de origen
+const isBrute = u => { const d = unitDef(u.type); return d.brute ?? (d.brute = /orc|troll|ogre/i.test(d.src || '')); };
 
 // Nivel de la habilidad: mejora en los niveles 5, 10, 20 y 30 (hitos del Excel de nivelado): nv.1-4, 5-9, 10-19, 20-29, 30
 const ABILITY_TIERS = [5, 10, 20, 30];
@@ -225,6 +261,46 @@ const SPECS = {
     purificador: { name: T('Purificador'), desc: T('×3 (×4) daño a no muertos'), undeadMul: [3, 4] },
     duelista:    { name: T('Duelista'),    desc: T('+35% (55%) daño a blindados'), vs: { armored: [0.35, 0.55] } },
     grande:      { name: T('Grande'),      desc: T('Su aura alcanza 3 (4) casillas'), auraR: [3, 4] },
+  },
+  petardista: {
+    concentrado: { name: T('Concentrado'), desc: T('+50% (100%) daño, pero solo a 1,5 casillas'), dmgMul: [1.5, 2], kamiR: [1.5, 1.5] },
+    raudo:       { name: T('Raudo'),       desc: T('+50% (100%) velocidad'), speedMul: [0.5, 1] },
+    volatil:     { name: T('Volátil'),     desc: T('Explota a 3 (4) casillas'), kamiR: [3, 4] },
+  },
+  santa: {
+    devota:   { name: T('Devota'),   desc: T('La burbuja frena un 10% más'), auraPlus: [0.1, 0.1] },
+    gloriosa: { name: T('Gloriosa'), desc: T('La burbuja alcanza 4 (5) casillas'), auraR: [4, 5] },
+    martir:   { name: T('Mártir'),   desc: T('Al morir hace 15 (40) de daño a los enemigos cercanos'), deathExplode: [[15, 2], [40, 2]] },
+  },
+  vampiro: {
+    sediento: { name: T('Sediento'), desc: T('Al matar: +30% daño y velocidad 5 s'), killFrenzy: [0.3, 0.3] },
+    noble:    { name: T('Noble'),    desc: T('+50% (70%) daño a los vampiros aliados a 3 (4) casillas'), vampAura: [[0.5, 3], [0.7, 4]] },
+    vengativo:{ name: T('Vengativo'), desc: T('Al morir estalla: 30 (50) de daño a 2 casillas'), deathExplode: [[30, 2], [50, 2]] },
+  },
+  gladiador: {
+    sanguinario: { name: T('Sanguinario'), desc: T('Al matar se cura 20 (40) PV'), killHealFlat: [20, 40] },
+    estoico:     { name: T('Estoico'),     desc: T('Su momento invencible protege también a los aliados a 2 casillas'), standAllies: [1, 1] },
+    templado:    { name: T('Templado'),    desc: T('+10% defensa por cada enemigo cerca'), crowdDef: [0.1, 0.1] },
+  },
+  hada: {
+    embrujadora: { name: T('Embrujadora'), desc: T('Los enemigos de la zona curada reciben +10% (20%) daño 5 s'), healVuln: [0.1, 0.2] },
+    guardiana:   { name: T('Guardiana'),   desc: T('Los curados ganan +10% (20%) defensa 5 s'), defBuff: [0.1, 0.2] },
+    salvadora:   { name: T('Salvadora'),   desc: T('+20% (40%) velocidad de ataque y de movimiento'), atkSpeedMul: [0.2, 0.4], speedMul: [0.2, 0.4] },
+  },
+  sombra: {
+    oscura: { name: T('Oscura'), desc: T('Al aparecer, su golpe alcanza a todos a 2 casillas'), blinkAoe: [2, 2] },
+    lejana: { name: T('Lejana'), desc: T('Salta 2 casillas más lejos'), blinkPlus: [2, 2] },
+    letal:  { name: T('Letal'),  desc: T('+30% (60%) daño a unidades a distancia'), vs: { ranged: [0.3, 0.6] } },
+  },
+  brujo: {
+    profundo: { name: T('Profundo'), desc: T('La maldición frena un 70% (80%)'), hexSlow: [0.7, 0.8] },
+    legion:   { name: T('Legión'),   desc: T('Hasta 6 (8) espíritus a la vez'), spiritMax: [6, 8] },
+    lejano:   { name: T('Lejano'),   desc: T('+2 (+3) de alcance'), extraRange: [2, 3] },
+  },
+  matatrolls: {
+    campeon:   { name: T('Campeón'),   desc: T('+15% (30%) defensa a los aliados a 2 casillas'), defAura: [0.15, 0.3] },
+    arrasador: { name: T('Arrasador'), desc: T('Sus golpes alcanzan 2,5 (3) casillas'), cleaveR: [2.5, 3] },
+    veterano:  { name: T('Veterano'),  desc: T('×3 (×4) daño a orcos, trols y ogros'), bruteMul: [3, 4] },
   },
   canonera: {
     lejana:     { name: T('Lejana'),     desc: T('+2 (+4) de alcance'), extraRange: [2, 4] },
@@ -486,7 +562,7 @@ class Raid {
       role: thrower ? 'ranged' : b.role, maxHp: hp, atk: dmg, baseAtk: dmg,
       range: (baseRange + extra) * TILE + 4 * SIZE, targetRange: (b.targetRange + extra) * TILE,
       speed: b.moveSpeed * MOVE_PX * (boss && !b.boss && !b.champion ? 0.8 : 1) * (1 + (spec && spec.speedMul ? spec.speedMul[si] : 0)),
-      cd: 1 / b.atkSpeed, ranged: !!b.ranged || thrower, tier: abilityTier(lvl),
+      cd: 1 / (b.atkSpeed * (1 + (spec && spec.atkSpeedMul ? spec.atkSpeedMul[si] : 0))), ranged: !!b.ranged || thrower, tier: abilityTier(lvl),
       dir: team === 'ally' ? this.map.face : OPPOSITE[this.map.face], state: 'idle', animT: Math.random(), cdT: Math.random() * 0.6,
       hit: false, target: null, dead: false, deadT: 0, dmg: 0, healed: 0, kills: 0, flash: 0, burstUsed: false, blade: false,
       defUntil: 0, defPct: 0, rdefUntil: 0, rdefPct: 0, weakUntil: 0, weakPct: 0, burnUntil: 0, burnDps: 0, burnFrom: null, burnAcc: 0,
@@ -634,9 +710,9 @@ class Raid {
       p.d0 = p.d0 || d; p.prog = clamp(1 - d / p.d0, 0, 1);
       if (d < 12 * SIZE + 2 || t.dead) { if (!t.dead || p.kind === 'shell') this.land(p); return false; }
       p.x += dx / d * p.speed * dt; p.y += dy / d * p.speed * dt;
-      if ((p.kind === 'fireball' || p.kind === 'fire' || p.kind === 'bomb' || p.kind === 'necro' || p.kind === 'shell') && Math.random() < 0.7)
+      if ((p.kind === 'fireball' || p.kind === 'fire' || p.kind === 'bomb' || p.kind === 'necro' || p.kind === 'hex' || p.kind === 'shell') && Math.random() < 0.7)
         this.particles.push({ x: p.x + rand(-2, 2), y: p.y - (p.kind === 'bomb' ? Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K : p.kind === 'shell' ? Math.sin((p.prog || 0) * Math.PI) * 60 * UI_K : 0), vx: rand(-15, 15), vy: rand(-40, -10),
-          t: 0, life: rand(0.2, 0.45), color: p.kind === 'necro' ? '#b07aff' : p.kind === 'bomb' || p.kind === 'shell' ? '#bdb6a8' : pick(['#ffb040', '#ff7a2a', '#fff0a0']), g: -30 });
+          t: 0, life: rand(0.2, 0.45), color: p.kind === 'necro' || p.kind === 'hex' ? '#b07aff' : p.kind === 'bomb' || p.kind === 'shell' ? '#bdb6a8' : pick(['#ffb040', '#ff7a2a', '#fff0a0']), g: -30 });
       return true;
     });
     this.floaters = this.floaters.filter(f => (f.t += dt) < (f.huge ? 1.8 : 0.9));
@@ -693,7 +769,7 @@ class Raid {
 
   updateUnit(u, dt) {
     if (this.animUnit(u, dt)) return;
-    u.cdT -= dt;
+    u.cdT -= dt * (1 + this.crowdBonus(u));            // Gladiador: ataca más rápido rodeado
     if (u.state === 'attack') {
       const f = Math.floor(u.animT * ANIM.attack.fps);
       if (!u.hit && f >= 3) { u.hit = true; if (u.target && !u.target.dead) this.doHit(u, u.target); }
@@ -725,6 +801,7 @@ class Raid {
     if (def.aura) this.updateAura(u, def, dt);
     if (def.pulseHeal) this.updatePulseHeal(u, def, dt);
     if (u.spec && u.spec.rangedDefAura) this.updateRangedDefAura(u, dt);
+    if (u.spec && (u.spec.vampAura || u.spec.defAura)) this.updateSpecAura(u, dt);
     // los enemigos esperan en su campamento hasta que alguien se acerque (o pasen 6 s)
     if (u.team === 'enemy' && !u.aggro) {
       const close = this.units.some(o => !o.dead && o.team === 'ally' && dist(o, u) < 300 * SIZE);
@@ -734,7 +811,8 @@ class Raid {
     if (def.raise && this.updateRaise(u, def)) return;
     if ((def.heal || def.boost) && !u.blade && this.updateCaster(u, def, dt)) return;
     if (def.passive) { this.updatePassive(u, dt); return; }
-    const foes = this.units.filter(o => !o.dead && o.team !== u.team);
+    const foes = this.units.filter(o => !o.dead && o.team !== u.team && !this.isHidden(o));
+    if (def.blink && this.updateBlink(u, def, dt, foes)) return;
     if (!foes.length) { setState(u, 'idle'); return; }
     if (!u.target || u.target.dead || u.target.team === u.team || Math.random() < 0.02) u.target = this.chooseTarget(u, foes);
     const t = u.target, dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy);
@@ -744,7 +822,7 @@ class Raid {
       if (u.cdT <= 0) { setState(u, 'attack'); u.hit = false; u.cdT = u.cd; } else setState(u, 'idle');
     } else {
       setState(u, 'walk');
-      let sp = u.speed * (u.slowUntil > this.time ? 1 - u.slowPct : 1);
+      let sp = u.speed * (u.slowUntil > this.time ? 1 - u.slowPct : 1) * (u.hasteUntil > this.time ? 1 + u.hastePct : 1);
       if (this.map.cellAt(u.x, u.y) === C_SLOW) sp *= SLOW_FACTOR;
       // si hay algo en medio, seguir el campo de distancias
       let goal = t;
@@ -769,8 +847,10 @@ class Raid {
     let t = null;
     if (def.heal) {
       const prio = r => { const i = def.priority.indexOf(r); return i < 0 ? 9 : i; };
+      // Hada: primero los más heridos (por debajo del 25%, 50%, 75%) y, dentro de cada grupo, por rol
+      const band = o => def.healLowest ? Math.ceil(o.hp / o.maxHp * 4) : 0;
       t = mates.filter(o => o.hp < o.maxHp * 0.97 && dist(u, o) <= look)
-        .sort((a, b) => prio(a.role) - prio(b.role) || a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        .sort((a, b) => band(a) - band(b) || prio(a.role) - prio(b.role) || a.hp / a.maxHp - b.hp / b.maxHp)[0];
     } else {
       const fighters = mates.filter(o => o.role !== 'support');
       if (!fighters.length) {                          // nadie más ataca: desenvaina la espada
@@ -843,12 +923,93 @@ class Raid {
     u.auraT2 = (u.auraT2 || 0) - dt;
     if (u.auraT2 > 0) return;
     u.auraT2 = 1;
-    const A = def.aura, pct = A.pct[u.tier], r = (u.spec && u.spec.auraR ? u.spec.auraR[u.si] : A.r) * TILE;
+    const A = def.aura, pct = A.pct[u.tier] + (u.spec && u.spec.auraPlus ? u.spec.auraPlus[u.si] : 0);
+    const r = (u.spec && u.spec.auraR ? u.spec.auraR[u.si] : A.r) * TILE;
     this.units.forEach(o => {
-      if (o.dead || o.team !== u.team || o === u || dist(u, o) > r || (A.roles && !A.roles.includes(o.role))) return;
-      if (A.stat === 'def') { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, pct); o.defUntil = this.time + 1.2; }
+      if (o.dead || o.team !== u.team || (o === u && !A.self) || dist(u, o) > r || (A.roles && !A.roles.includes(o.role))) return;
+      if (A.stat === 'rdef') { o.rdefPct = Math.max(o.rdefUntil > this.time ? o.rdefPct : 0, pct); o.rdefUntil = this.time + 1.2; }   // Santa: burbuja
+      else if (A.stat === 'def') { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, pct); o.defUntil = this.time + 1.2; }
       else { o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, pct); o.rallyUntil = this.time + 1.2; }
     });
+  }
+  /** Vampiro noble (daño a los vampiros aliados) y Matatrolls campeón (defensa a los aliados cercanos). */
+  updateSpecAura(u, dt) {
+    u.saT = (u.saT || 0) - dt;
+    if (u.saT > 0) return;
+    u.saT = 1;
+    const sp = u.spec;
+    this.units.forEach(o => {
+      if (o.dead || o.team !== u.team || o === u) return;
+      if (sp.vampAura && o.type === 'vampiro' && dist(u, o) <= sp.vampAura[u.si][1] * TILE) {
+        o.rallyPct = Math.max(o.rallyUntil > this.time ? o.rallyPct : 0, sp.vampAura[u.si][0]); o.rallyUntil = this.time + 1.2; }
+      if (sp.defAura && dist(u, o) <= 2 * TILE) { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, sp.defAura[u.si]); o.defUntil = this.time + 1.2; }
+    });
+  }
+  /** Gladiador: enemigos a su alrededor (como mucho 5). */
+  crowdCount(u) {
+    const C = unitDef(u.type).crowd;
+    if (!C || this.phase !== 'battle') return 0;
+    let n = 0;
+    for (const o of this.units) if (!o.dead && o.team !== u.team && dist(u, o) <= C.r * TILE && ++n >= C.max) break;
+    return n;
+  }
+  crowdBonus(u) {
+    const C = unitDef(u.type).crowd;
+    return C ? this.crowdCount(u) * C.pct[u.captain || u.epic ? 1 : 0][u.tier] : 0;
+  }
+  /** Sombra: no se le puede apuntar si no tiene enemigos a `hideR` casillas (se calcula una vez por paso). */
+  isHidden(o) {
+    if (this._hidT !== this.time) {
+      this._hidT = this.time; this._hid = new Set();
+      for (const s of this.units) {
+        const r = !s.dead && unitDef(s.type).hideR;
+        if (r && this.phase === 'battle' && !this.units.some(e => !e.dead && e.team !== s.team && dist(e, s) <= r * TILE)) this._hid.add(s);
+      }
+    }
+    return this._hid.has(o);
+  }
+  /** Sombra: cada pocos segundos aparece junto a un tirador o apoyo enemigo. */
+  updateBlink(u, def, dt, foes) {
+    u.blinkT = (u.blinkT ?? 1) - dt;
+    if (u.blinkT > 0) return false;
+    const r = (def.blink.r[u.tier] + (u.spec && u.spec.blinkPlus ? u.spec.blinkPlus[u.si] : 0)) * TILE;
+    const t = this.nearest(u, foes.filter(o => (o.role === 'ranged' || o.role === 'support') && dist(u, o) <= r));
+    if (!t) { u.blinkT = 1; return false; }
+    const dx = u.x - t.x, dy = u.y - t.y, d = Math.hypot(dx, dy) || 1;
+    let x = t.x + dx / d * 0.8 * TILE, y = t.y + dy / d * 0.8 * TILE;
+    if (this.map.blocked(x, y)) { x = t.x; y = t.y; }
+    this.burst(u.x, u.y - 8 * SIZE, '#6a5a9a', 10); this.rings.push({ x: u.x, y: u.y, r: TILE, t: 0, color: '#8a6aff' });
+    u.x = x; u.y = y; u.target = t; u.blinkT = def.blink.every; u.cdT = 0;
+    if (u.spec && u.spec.blinkAoe) u.blinkStrike = true;
+    this.burst(x, y - 8 * SIZE, '#8a6aff', 14); this.rings.push({ x, y, r: TILE, t: 0, color: '#c0a8ff' });
+    this.sfx('buff');
+    return false;
+  }
+  /** Brujo: el orbe maldice al objetivo y deja a su lado un espíritu sideral (como mucho `max` a la vez). */
+  hexHit(u, t, H) {
+    const slow = u.spec && u.spec.hexSlow ? u.spec.hexSlow[u.si] : H.slow;
+    t.slowUntil = this.time + H.dur; t.slowPct = Math.max(t.slowUntil > this.time ? t.slowPct : 0, slow);
+    this.rings.push({ x: t.x, y: t.y, r: TILE, t: 0, color: '#b07aff' });
+    this.floaters.push({ x: t.x, y: t.y - 60 * (t.scale / 2), text: T('¡Maldito!'), color: '#c79aff', t: 0 });
+    const max = u.spec && u.spec.spiritMax ? u.spec.spiritMax[u.si] : H.max;
+    if (this.units.filter(o => !o.dead && o.summoner === u).length >= max) return;
+    const a = Math.random() * Math.PI * 2;
+    let x = t.x + Math.cos(a) * TILE, y = t.y + Math.sin(a) * TILE;
+    if (this.map.blocked(x, y)) { x = t.x; y = t.y; }
+    const o = this.makeUnit(H.spirit, u.team, x, y, null, u.lvl, { mult: u.captain || u.epic ? 1.5 : 1 });
+    o.aggro = true; o.summoner = u; o.target = t; this.units.push(o);
+    this.burst(x, y - 8 * SIZE, '#b07aff', 12);
+  }
+  /** Petardista: explota y daña a todos los enemigos de alrededor. */
+  explode(u) {
+    if (u.exploded) return;
+    u.exploded = true;
+    const def = unitDef(u.type), r = (u.spec && u.spec.kamiR ? u.spec.kamiR[u.si] : def.kamikaze.r) * TILE;
+    this.rings.push({ x: u.x, y: u.y, r, t: 0, color: '#ff9a3a' }); this.rings.push({ x: u.x, y: u.y, r: r * 0.5, t: 0.1, color: '#fff0a0' });
+    this.burst(u.x, u.y - 6 * SIZE, '#ffb04a', 20); this.burst(u.x, u.y - 6 * SIZE, '#5a5048', 10);
+    this.addShake(0.2); this.sfx('boom');
+    this.units.filter(o => !o.dead && o.team !== u.team && dist(o, u) <= r).forEach(o => this.damage(o, this.computeDamage(u, o), u));
+    if (!u.dead) this.damage(u, u.hp + 1, null);
   }
   /** Monje: cada pocos segundos cura un poco a todos los aliados que tiene cerca (él incluido). */
   updatePulseHeal(u, def, dt) {
@@ -921,11 +1082,16 @@ class Raid {
     if (from.rallyUntil > this.time) mult += from.rallyPct;
     if (tb.undead) mult *= from.spec && from.spec.undeadMul ? from.spec.undeadMul[from.si] : fb.undeadMul || 1;
     if (fb.bigMul && (t.boss || t.captain || t.epic)) mult *= fb.bigMul;   // Cañonera: ×2 a jefes, capitanes y épicas
+    if (fb.bruteMul && isBrute(t)) mult *= from.spec && from.spec.bruteMul ? from.spec.bruteMul[from.si] : fb.bruteMul;   // Matatrolls
+    if (fb.crowd) mult += this.crowdBonus(from);                          // Gladiador rodeado
+    if (t.vulnUntil > this.time) mult *= 1 + t.vulnPct;                   // Hada embrujadora
     if (from.weakUntil > this.time) mult *= 1 - from.weakPct;            // debilitado (Bestia, Abanderado amenazante)
     let def = 0;
     if (from.ranged && tb.defVsRanged) def += tb.defVsRanged[t.tier];
     if (from.ranged && tb.evadeRanged) def += tb.evadeRanged[t.tier];     // Ladrón: esquiva disparos
     if (!from.ranged && tb.defVsMelee) def += tb.defVsMelee;              // Cruzado: aguanta el cuerpo a cuerpo
+    if (tb.defVsBrute && isBrute(from) && (t.epic || t.captain || t.lvl >= 21)) def += tb.defVsBrute[t.tier];   // Matatrolls
+    if (t.spec && t.spec.crowdDef) def += this.crowdCount(t) * t.spec.crowdDef[t.si];     // Gladiador templado
     if (from.ranged && t.rdefUntil > this.time) def += t.rdefPct;
     if (t.defUntil > this.time) def += t.defPct;
     if (t.spec && t.spec.def) def += t.spec.def[t.si];
@@ -939,6 +1105,7 @@ class Raid {
         heal: !!def.heal, boost: !!def.boost, speed: (PROJ_SPEED[def.projectile] || 400) * SIZE });
       return;
     }
+    if (def.kamikaze) { this.explode(u); return; }      // Petardista: llega y revienta
     let dmg = this.computeDamage(u, t);
     if (u.spec && u.spec.killBurst && u.kills >= 2 && !u.burstUsed) {   // Lancero perforador
       u.burstUsed = true; dmg *= u.spec.killBurst[u.si];
@@ -958,8 +1125,15 @@ class Raid {
   /** Daño de un golpe más sus efectos: área (splash) y fuego (burn). */
   applyHit(u, t, dmg) {
     const def = unitDef(u.type);
+    if (def.hex) { this.hexHit(u, t, def.hex); if (dmg > 0) this.damage(t, dmg, u); return; }   // Brujo
     this.damage(t, dmg, u);
-    const cleave = def.cleave && (u.spec && u.spec.cleaveR ? u.spec.cleaveR[u.si] : def.cleave);
+    if (def.leech) {                                    // Vampiro: cada golpe cura a los vampiros cercanos
+      const amt = def.leech.amt[u.captain || u.epic ? 1 : 0][u.tier];
+      this.units.filter(o => !o.dead && o.team === u.team && o.type === u.type && dist(o, u) <= def.leech.r * TILE).forEach(o => this.heal(o, amt, u));
+    }
+    let cleave = def.cleave && (u.spec && u.spec.cleaveR ? u.spec.cleaveR[u.si] : def.cleave);
+    if (def.lastStand && u.invulnUntil > this.time) cleave = Math.max(cleave || 0, def.lastStand.cleave);   // Gladiador invencible
+    if (u.blinkStrike) { cleave = Math.max(cleave || 0, u.spec.blinkAoe[u.si]); u.blinkStrike = false; }      // Sombra oscura
     if (cleave) {                                       // Hachero: el hachazo barre a los de alrededor
       this.rings.push({ x: t.x, y: t.y, r: cleave * TILE, t: 0, color: '#e8e0d0' });
       this.units.filter(o => !o.dead && o.team === t.team && o !== t && dist(o, t) <= cleave * TILE)
@@ -998,6 +1172,8 @@ class Raid {
       this.heal(o, amount, from);
       if (sp && sp.defBuff) { o.defPct = Math.max(o.defUntil > this.time ? o.defPct : 0, sp.defBuff[from.si]); o.defUntil = this.time + 5; }
     });
+    if (sp && sp.healVuln) this.units.forEach(o => { if (!o.dead && o.team !== t.team && dist(o, t) <= Math.max(r, 2 * TILE)) {
+      o.vulnPct = Math.max(o.vulnUntil > this.time ? o.vulnPct : 0, sp.healVuln[from.si]); o.vulnUntil = this.time + 5; } });
     if (sp && sp.hexDmg) this.units.filter(o => !o.dead && o.team !== t.team && dist(o, t) <= Math.max(r, 2 * TILE))
       .forEach(o => this.damage(o, sp.hexDmg[from.si], from, '#c08aff'));
   }
@@ -1027,6 +1203,10 @@ class Raid {
 
   damage(t, amount, from, color) {
     if (t.dead) return;
+    if (t.invulnUntil > this.time && from) {            // Gladiador (y aliados del estoico): invencible un momento
+      if (Math.random() < 0.3) this.floaters.push({ x: t.x, y: t.y - 50 * (t.scale / 2), text: T('¡Inmune!'), color: '#ffe07a', t: 0 });
+      return;
+    }
     const dmg = Math.max(0.1, amount);
     t.hp -= dmg; t.flash = 0.12; t.hitT = 0.18;
     if (from) { const dx = t.x - from.x, dy = t.y - from.y, d = Math.hypot(dx, dy) || 1; t.kbx = dx / d; t.kby = dy / d; from.dmg += dmg; }
@@ -1039,6 +1219,14 @@ class Raid {
     this.burst(t.x, t.y - 10 * t.scale, t.team === 'ally' ? '#c03a3a' : '#e8e0d0', 4);
     const tdef = unitDef(t.type);
     if (t.hp > 0 && tdef.split && dmg >= tdef.split.min) this.split(t, tdef.split);
+    if (t.hp > 0 && tdef.lastStand && !t.stood && t.hp < t.maxHp * tdef.lastStand.at) {    // Gladiador: última resistencia
+      t.stood = true;
+      const until = this.time + tdef.lastStand.dur;
+      t.invulnUntil = until;
+      if (t.spec && t.spec.standAllies) this.units.forEach(o => { if (!o.dead && o.team === t.team && dist(o, t) <= 2 * TILE) o.invulnUntil = Math.max(o.invulnUntil || 0, until); });
+      this.rings.push({ x: t.x, y: t.y, r: 2 * TILE, t: 0, color: '#ffe07a' }); this.addShake(0.2);
+      this.floaters.push({ x: t.x, y: t.y - 70 * (t.scale / 2), text: T('¡Invencible!'), color: '#ffe07a', t: 0, big: true });
+    }
     if (t.hp > 0 && tdef.enrage && !t.enraged && t.hp < t.maxHp * tdef.enrage.at) {     // Licántropo: se enfurece
       t.enraged = true; t.cd /= 1 + tdef.enrage.atk; t.speed *= 1 + tdef.enrage.move;
       this.rings.push({ x: t.x, y: t.y, r: 2 * TILE, t: 0, color: '#ff3a3a' }); this.addShake(0.3);
@@ -1046,7 +1234,17 @@ class Raid {
     }
     if (t.hp <= 0) {
       t.hp = 0; t.dead = true; t.state = 'idle';
-      if (from) from.kills++;
+      if (from) {
+        from.kills++;
+        const fd = unitDef(from.type);
+        if (!from.dead && fd.killHeal) this.heal(from, from.maxHp * fd.killHeal, from);                 // Vampiro
+        if (!from.dead && from.spec && from.spec.killHealFlat) this.heal(from, from.spec.killHealFlat[from.si], from);   // Gladiador sanguinario
+        if (from.spec && from.spec.killFrenzy) {                                                         // Vampiro sediento
+          const p = from.spec.killFrenzy[from.si];
+          from.rallyPct = Math.max(from.rallyUntil > this.time ? from.rallyPct : 0, p); from.rallyUntil = this.time + 5;
+          from.hastePct = p; from.hasteUntil = this.time + 5;
+        }
+      }
       this.burst(t.x, t.y - 10 * t.scale, '#ffffff', 14);
       this.burst(t.x, t.y - 10 * t.scale, t.team === 'ally' ? '#8fc4ff' : '#ff8a6a', 8);
       this.rings.push({ x: t.x, y: t.y, r: 10 * t.scale, t: 0, color: '#ffffff' });
@@ -1073,6 +1271,7 @@ class Raid {
 
   onDeath(u) {
     if (!u.summoner && !u.boss) this.corpses.push({ x: u.x, y: u.y, team: u.team });   // restos que puede levantar el Nigromante
+    if (unitDef(u.type).kamikaze && !u.exploded) this.explode(u);        // Petardista derribado: explota igual
     if (!u.spec) return;
     if (u.spec.deathExplode) {
       const [dmg, radius] = u.spec.deathExplode[u.si];
@@ -1419,6 +1618,7 @@ function drawArrow(ctx, p) {
   if (p.kind === 'fireball') return drawOrb(ctx, p, '#ff6a1a', '#ffaa3a', '#fff2b0', 4.5);
   if (p.kind === 'spark') return drawOrb(ctx, p, '#ffcf4a', '#ffe08a', '#ffffff', 3);
   if (p.kind === 'necro') return drawOrb(ctx, p, '#8a3aff', '#b07aff', '#d8ffd0', 5);
+  if (p.kind === 'hex') return drawOrb(ctx, p, '#5a2aa0', '#a070ff', '#f0e0ff', 5.5);     // orbe sideral del Brujo
   if (p.kind === 'bomb') {                       // bomba con mecha, en parábola
     const lift = Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K;
     ctx.save(); ctx.translate(p.x, p.y - lift); ctx.scale(UI_K, UI_K);

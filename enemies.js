@@ -72,6 +72,12 @@ const ENEMY_DEFS = {
     hp: [12, 14, 17, 21, 25], dmg: [7, 8, 9, 11, 13],
     sprite: 'guerrero', tint: '#5ad06a', alpha: 0.6, scale: 1.4 },
 
+  // sideral: espíritu que el Brujo (personaje del jugador) deja junto a cada enemigo maldito
+  sideral: { name: T('Espíritu sideral'), desc: T('Un espíritu de las estrellas que lucha por el Brujo'), role: 'melee', src: 'Sidereal',
+    atkSpeed: 1, moveSpeed: 1.3, range: 1, targetRange: 2, priority: [],
+    hp: [18, 26, 38, 54, 76], dmg: [6, 9, 13, 18, 25],
+    sprite: 'gelatina', tint: '#9a6aff', alpha: 0.6, scale: 1.6 },
+
   // ---- tanda 3 (cifras del Excel de enemigos; nombres, aspecto y textos propios) ----
   rata: { name: T('Rata gigante'), desc: T('Cuerpo a cuerpo: débil, pero muy rápida'), role: 'melee', src: 'Rat',
     atkSpeed: 1, moveSpeed: 2, range: 1, targetRange: 0, priority: [],
