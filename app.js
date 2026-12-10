@@ -460,15 +460,28 @@ async function onRaidEnd(r, win) {
 
 // ---------- Personajes ----------
 function charStats(t, lvl) { const s = UNIT_STATS[t]; return { hp: s.viewerHp[lvl - 1], dmg: s.viewerDmg[lvl - 1] }; }
+// Orden de la lista: primero los desbloqueados, luego los bloqueados; dentro de cada grupo, de Común a Legendaria
+const RARITY_ORDER = Object.keys(RARITY);
+function charOrder() {
+  const ks = Object.keys(TYPES);
+  return ks.slice().sort((a, b) => (isUnlocked(b) - isUnlocked(a)) ||
+    (RARITY_ORDER.indexOf(TYPES[a].rarity) - RARITY_ORDER.indexOf(TYPES[b].rarity)) || (ks.indexOf(a) - ks.indexOf(b)));
+}
+// Retrato con aura y chispas según la rareza (estilo en style.css, .r-*)
+function charArt(t) {
+  const n = { Mythic: 4, Legendary: 7 }[TYPES[t].rarity] || 0;
+  return `<div class="char-art"><div class="aura"></div>${'<i class="spark"></i>'.repeat(n)}${portrait(t, 112)}</div>`;
+}
+function rarityTag(r) { return `<div class="rarity-tag" style="--rc:${RARITY[r].color}">${RARITY[r].name}</div>`; }
 function renderChars() {
-  $('charList').innerHTML = Object.keys(TYPES).map(t => {
+  $('charList').innerHTML = charOrder().map(t => {
     const c = P.chars[t], b = TYPES[t], st = charStats(t, c.level);
     if (!isUnlocked(t)) {
       const u = ECON.unlockCost(t), has = c.cards >= u.cards;
-      return `<div class="charcard locked">
+      return `<div class="charcard locked r-${b.rarity.toLowerCase()}">
       <div class="lock-badge">${ico('candado', 32)}</div>
-      ${portrait(t, 112)}
-      <h3>${b.name}</h3><div class="small" style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name}</div>
+      ${charArt(t)}
+      <h3>${b.name}</h3>${rarityTag(b.rarity)}
       <div class="muted">${b.desc} · ${b.ability}</div>
       <div class="bar ${has ? 'ready' : ''}"><div style="width:${Math.min(100, c.cards / u.cards * 100)}%"></div><span>${T`${c.cards}/${u.cards} cartas`}</span></div>
       <div class="status-box small">${T`🔒 Bloqueado. Junta ${u.cards} cartas de <b>${b.name}</b> (cofres, campaña o tienda) y desbloquéalo por ${u.coins} 🪙.`}</div>
@@ -483,10 +496,10 @@ function renderChars() {
     const specs = !SPECS[t] ? '' : c.level >= 20 ? `<div class="specs"><div class="muted">${T('Especialización:')}</div>${Object.entries(SPECS[t]).map(([k, s]) =>
       `<button class="btn tiny ${c.spec === k ? 'primary' : ''}" data-spec="${t}:${k}" title="${esc(s.desc)}">${s.name}</button>`).join('')}</div>`
       : `<div class="muted small">${T('Especialización al nivel 20')}</div>`;
-    return `<div class="charcard">
+    return `<div class="charcard r-${b.rarity.toLowerCase()}">
       <div class="lvl">${T`Nivel ${c.level}`}</div>
-      ${portrait(t, 112)}
-      <h3>${b.name}</h3><div class="small" style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name}</div>
+      ${charArt(t)}
+      <h3>${b.name}</h3>${rarityTag(b.rarity)}
       <div class="muted">${b.desc} · ${b.ability}</div>${b.info ? `<div class="muted small info">${b.info}</div>` : ''}
       <div class="bar ${ready ? 'ready' : ''}"><div style="width:${max ? 100 : Math.min(100, c.cards / need * 100)}%"></div>
         <span>${max ? T('MÁX') : T`${c.cards}/${need} cartas`}</span></div>

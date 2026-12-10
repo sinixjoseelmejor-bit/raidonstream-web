@@ -572,7 +572,7 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 /* ---------- Personajes bloqueados (se desbloquean con su primera carta) ---------- */
 .pickcard.locked { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .pickcard.locked span { color: #c9b48a; }
-.charcard.locked > canvas { filter: grayscale(1) brightness(.45); }
+.charcard.locked .char-art canvas { filter: grayscale(1) brightness(.45); }
 .charcard.locked h3, .charcard.locked > .muted { opacity: .6; }
 .charcard.locked .status-box { margin-top: 10px; text-align: left; }
 .lock-badge { position: absolute; top: 10px; right: 10px; z-index: 2; }
@@ -736,4 +736,82 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
   .logo { font-size: 15px; }
   .hero h1 { font-size: 32px; }
   .raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* =========================================================
+   Tarjetas de personaje según la rareza: cuanto más rara, más épica.
+   Marcos de PixelLab (tools/pixellab/ui_marcos.py): panel_poco_comun, panel_rara, panel_mitica, panel_oro.
+   ========================================================= */
+.charcard { --rc: #b8b8b8; overflow: visible; }
+.charcard.r-uncommon  { --rc: #6fd06f; border-image-source: url(assets/ui/marcos/panel_poco_comun.png); }
+.charcard.r-rare      { --rc: #5aa8ff; border-width: 16px; padding: 2px; border-image: url(assets/ui/marcos/panel_rara.png) 8 fill stretch; }
+.charcard.r-mythic    { --rc: #c77dff; border-width: 16px; padding: 2px; border-image: url(assets/ui/marcos/panel_mitica.png) 8 fill stretch;
+  filter: drop-shadow(0 0 10px #c77dff55); }
+.charcard.r-legendary { --rc: #ffb347; border-width: 16px; padding: 2px; border-image: url(assets/ui/marcos/panel_oro.png) 8 fill stretch;
+  animation: legGlow 2.6s ease-in-out infinite; }
+.charcard.r-mythic:hover    { filter: drop-shadow(0 10px 10px #000c) drop-shadow(0 0 14px #c77dff88); }
+.charcard.r-legendary:hover { filter: drop-shadow(0 10px 10px #000c) drop-shadow(0 0 20px #ffb347aa); }
+@keyframes legGlow { 0%, 100% { filter: drop-shadow(0 0 8px #ffb34755); } 50% { filter: drop-shadow(0 0 18px #ffb347aa); } }
+
+/* retrato: aura del color de la rareza detrás */
+.char-art { position: relative; width: 112px; height: 112px; margin: 4px auto 0; }
+.char-art canvas.portrait { position: relative; z-index: 1; display: block; }
+.char-art .aura { position: absolute; inset: -6px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--rc) 55%, transparent) 0%, transparent 68%); }
+.r-uncommon .aura { opacity: .35; }
+.r-rare .aura { opacity: .55; }
+.r-mythic .aura, .r-legendary .aura { opacity: .8; animation: auraPulse 2.4s ease-in-out infinite; }
+.r-legendary .aura { inset: -14px;
+  background: conic-gradient(from 0deg, #ffb34700, #ffd47988, #ffb34700 25%, #ffd47988 50%, #ffb34700 75%, #ffd47988),
+              radial-gradient(circle, #ffb34799 0%, transparent 65%);
+  -webkit-mask: radial-gradient(circle, #000 35%, transparent 70%); mask: radial-gradient(circle, #000 35%, transparent 70%);
+  animation: auraSpin 9s linear infinite, auraPulse 2.4s ease-in-out infinite; }
+@keyframes auraPulse { 0%, 100% { transform: scale(.92); opacity: .6; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes auraSpin { to { rotate: 360deg; } }
+
+/* el retrato brilla del color de la rareza */
+.r-mythic .char-art canvas.portrait { filter: drop-shadow(0 0 4px #c77dffaa); }
+.r-legendary .char-art canvas.portrait { animation: portraitGlow 2.4s ease-in-out infinite; }
+@keyframes portraitGlow { 0%, 100% { filter: drop-shadow(0 0 4px #ffb34788); } 50% { filter: drop-shadow(0 0 10px #ffd479cc) brightness(1.08); } }
+
+/* chispas que suben (míticas y legendarias) */
+.char-art .spark { position: absolute; z-index: 2; bottom: 10px; width: 4px; height: 4px; background: var(--rc);
+  box-shadow: 0 0 6px var(--rc); image-rendering: pixelated; opacity: 0; animation: sparkUp 2.8s linear infinite; }
+.r-legendary .spark { background: #fff0b0; }
+.char-art .spark:nth-of-type(1) { left: 14%; animation-delay: 0s; }
+.char-art .spark:nth-of-type(2) { left: 78%; animation-delay: .7s; }
+.char-art .spark:nth-of-type(3) { left: 40%; animation-delay: 1.4s; }
+.char-art .spark:nth-of-type(4) { left: 62%; animation-delay: 2.1s; }
+.char-art .spark:nth-of-type(5) { left: 26%; animation-delay: .35s; width: 2px; height: 2px; }
+.char-art .spark:nth-of-type(6) { left: 88%; animation-delay: 1.75s; width: 2px; height: 2px; }
+.char-art .spark:nth-of-type(7) { left: 52%; animation-delay: 2.45s; width: 2px; height: 2px; }
+@keyframes sparkUp { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-96px); opacity: 0; } }
+
+/* reflet qui traverse la carte (mítica y legendaria) */
+.charcard.r-mythic::after, .charcard.r-legendary::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: linear-gradient(105deg, transparent 40%, #ffffff22 48%, #ffffff44 50%, #ffffff22 52%, transparent 60%) no-repeat;
+  background-size: 250% 100%; animation: shine 4.5s ease-in-out infinite; }
+.charcard.r-mythic::after { animation-delay: 1.2s; animation-duration: 6s; }
+@keyframes shine { 0% { background-position: 150% 0; } 35%, 100% { background-position: -50% 0; } }
+
+/* étiquette de rareté */
+.rarity-tag { display: inline-block; margin: 2px 0 4px; padding: 1px 10px; font-size: 12px; font-weight: 700; letter-spacing: .5px;
+  color: var(--rc); text-transform: uppercase; }
+.r-rare .rarity-tag, .r-mythic .rarity-tag, .r-legendary .rarity-tag { color: #10121a; background: var(--rc);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); text-shadow: none; }
+.r-legendary .rarity-tag { background: linear-gradient(90deg, #c88a2a, #ffd479, #fff0b0, #ffd479, #c88a2a) 0 0 / 200% 100%;
+  animation: tagShine 3s linear infinite; }
+@keyframes tagShine { to { background-position: -200% 0; } }
+.r-mythic h3, .r-legendary h3 { color: var(--rc); text-shadow: 0 0 10px color-mix(in srgb, var(--rc) 60%, transparent), 0 2px 0 #000a; }
+.r-legendary h3 { color: #ffd479; }
+
+/* verrouillés : l'éclat reste visible, en plus discret — pour donner envie */
+.charcard.locked .aura { filter: saturate(.7); }
+.charcard.locked:is(.r-rare, .r-mythic, .r-legendary) .char-art canvas { filter: grayscale(.35) brightness(.75); animation: none; }
+.charcard.locked:is(.r-rare, .r-mythic, .r-legendary) h3 { opacity: .9; }
+.charcard.locked.r-legendary, .charcard.locked.r-mythic { animation-duration: 4s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .charcard.r-legendary, .char-art .aura, .char-art .spark, .char-art canvas, .charcard::after, .rarity-tag { animation: none !important; }
+  .char-art .spark { display: none; }
 }
