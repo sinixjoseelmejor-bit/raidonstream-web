@@ -806,10 +806,11 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .r-legendary h3 { color: #ffd479; }
 
 /* verrouillés : l'éclat reste visible, en plus discret — pour donner envie */
-.charcard.locked .aura { filter: saturate(.7); }
-.charcard.locked:is(.r-rare, .r-mythic, .r-legendary) .char-art canvas { filter: grayscale(.35) brightness(.75); animation: none; }
-.charcard.locked:is(.r-rare, .r-mythic, .r-legendary) h3 { opacity: .9; }
-.charcard.locked.r-legendary, .charcard.locked.r-mythic { animation-duration: 4s; }
+.charcard.locked .aura { filter: grayscale(1); opacity: .25 !important; animation: none; }
+.charcard.locked:is(.r-rare, .r-mythic, .r-legendary) .char-art canvas { filter: grayscale(1) brightness(.6); animation: none; }
+.charcard.locked .spark, .charcard.locked::after { display: none; }
+.charcard.locked.r-legendary, .charcard.locked.r-mythic { animation: none; filter: none; }
+.charcard.locked:is(.r-mythic, .r-legendary) h3 { color: inherit; text-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .charcard.r-legendary, .char-art .aura, .char-art .spark, .char-art canvas, .charcard::after, .rarity-tag { animation: none !important; }
