@@ -26,12 +26,16 @@ const PAY = {
     { id: 'keys24',    kind: 'keys',  icon: 'llaves_manojo',  give: { keys: 24 },    price: 4.99,  tag: T('+20 % gratis') },
     { id: 'keys56',    kind: 'keys',  icon: 'llaves_manojo',  give: { keys: 56 },    price: 9.99,  tag: T('+40 % gratis') },
     { id: 'keys120',   kind: 'keys',  icon: 'cofre_mazmorra', give: { keys: 120 },   price: 19.99, tag: T('El mejor precio') },
+    // Espacios de raid: el 4.º y el 5.º (se compran en orden; se enseñan en «Llaves, pociones y espacios»)
+    { id: 'slot4',     kind: 'slot',  icon: 'espacio_raid',   give: { slots: 1 },    price: 2.99,  slot: 4 },
+    { id: 'slot5',     kind: 'slot',  icon: 'espacio_raid',   give: { slots: 1 },    price: 4.99,  slot: 5 },
   ],
 };
 
 const fmtPrice = v => new Intl.NumberFormat(LANG, { style: 'currency', currency: PAY.currency }).format(v);
 function packName(p) {
   if (p.kind === 'coins') return T`${p.give.coins} monedas de oro`;
+  if (p.kind === 'slot') return T`Espacio de raid ${p.slot}`;
   const n = p.give.keys / CHESTS.mazmorra.keys;
   return n === 1 ? T`${p.give.keys} llaves · 1 cofre de mazmorra` : T`${p.give.keys} llaves · ${n} cofres de mazmorra`;
 }
@@ -39,7 +43,7 @@ function packName(p) {
 /** Tarjetas de los packs en la Tienda. */
 function renderPremiumShop() {
   const el = $('shopPremium'); if (!el) return;
-  el.innerHTML = PAY.packs.map(p => `
+  el.innerHTML = PAY.packs.filter(p => p.kind !== 'slot').map(p => `
     <div class="shopcard premium">${p.tag ? `<span class="pack-tag">${p.tag}</span>` : ''}
       <div class="big-icon">${ico(p.icon, 96)}</div><h3>${packName(p)}</h3>
       <button class="btn primary" data-pack="${p.id}">${fmtPrice(p.price)}</button></div>`).join('');
@@ -65,7 +69,9 @@ function renderCheckout() {
          <p class="muted">${T('Lo que compres se guarda en tu cuenta y no se pierde aunque cambies de navegador.')}</p>${twButton(T('Conectar con Twitch'))}`
       : PAY.enabled
       ? `<label class="check pay-check"><input type="checkbox" id="payTerms"> <span>${T`He leído y acepto las ${legalLink('cgv', T('condiciones de venta'))} y la ${legalLink('remboursement', T('política de reembolsos'))}.`}</span></label>
-         <label class="check pay-check"><input type="checkbox" id="payWaive"> <span>${T('Pido la entrega inmediata y acepto perder mi derecho de desistimiento en cuanto se abonen las monedas o llaves.')}</span></label>
+         <label class="check pay-check"><input type="checkbox" id="payWaive"> <span>${p.kind === 'slot'
+           ? T('Pido la entrega inmediata y acepto perder mi derecho de desistimiento en cuanto se active el espacio de raid.')
+           : T('Pido la entrega inmediata y acepto perder mi derecho de desistimiento en cuanto se abonen las monedas o llaves.')}</span></label>
          <p class="muted small">${T('Si eres menor de edad, pide permiso a tu padre, madre o tutor antes de comprar.')}</p>
          <button class="btn big primary" id="payGo" disabled>${T('Pagar')}</button>`
       : `<div class="pay-soon">${T('Aún no disponible')}</div>

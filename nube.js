@@ -79,8 +79,12 @@ async function cloudRefresh() {
 /** Avisos del servidor (compras, regalos): lo dado ya está en el perfil, aquí solo se cuenta. */
 function cloudNotices(list) {
   for (const n of list || []) {
-    const parts = Object.entries(n.give || {}).map(([k, v]) => `+${v} ${k === 'coins' ? '🪙' : k === 'keys' ? '🔑' : '🧪'}`);
+    const parts = Object.entries(n.give || {}).filter(([k]) => k !== 'slots').map(([k, v]) => `+${v} ${k === 'coins' ? '🪙' : k === 'keys' ? '🔑' : '🧪'}`);
     if (parts.length) toast(T`Has recibido ${parts.join(' ')}`, 'win');
+    if (n.give && n.give.slots) setTimeout(() => {
+      Juice.sfx('levelUp'); Juice.confetti(70);
+      Juice.banner(T`¡${P.slots} raids a la vez!`, T('Nuevo espacio de raid desbloqueado'), 'gold', ico('espacio_raid', 144));
+    }, 400);
   }
   if (list && list.length) Juice.sfx('buy');
 }

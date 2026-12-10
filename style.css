@@ -98,6 +98,7 @@ input { background: #151820; border: 1px solid #353a48; color: #e8e4d8; border-r
 .stats td:nth-child(2) { font-weight: 700; text-align: right; }
 .stats .up { color: #7fd17f; width: 60px; }
 .charcard .btn.primary { width: 100%; }
+.shopcard .legend-btn { display: block; width: 100%; margin-top: 4px; }
 .specs { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .specs .muted { width: 100%; font-size: 12px; }
 

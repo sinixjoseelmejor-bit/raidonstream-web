@@ -15,7 +15,7 @@
 const ECON = {
   start: { coins: 25, keys: 0, potions: 0 },
   slotsBase: 3,                       // raids a la vez
-  slotCost: [50, 150],                // desbloquear el 4.º y el 5.º espacio
+  slotsMax: 5,                        // el 4.º y el 5.º espacio se compran con dinero real (PAY.packs en pagos.js)
   epicCost: 5,                        // pociones para desplegar una unidad épica (como mucho EPIC_PER_RAID por raid)
   potionMax: 100,                     // máximo de pociones que se pueden tener
   cardsPerWin: 1,                     // cartas por cada unidad tuya en una raid ganada (1 pergamino)
@@ -29,15 +29,22 @@ const ECON = {
   // Mejora: cartas + monedas para pasar del nivel L al L+1 (tabla LEVELING, convertida con CHEST_CONV)
   upgradeCards: (L, t) => levelCost(LEVELING.steps[L - 1], t).cards,
   upgradeCoins: (L, t) => levelCost(LEVELING.steps[L - 1], t).coins,
-  unlockCost: t => levelCost(LEVELING.unlock, t),
+  unlockCost: t => { const u = UNLOCK[TYPES[t].rarity] || UNLOCK.Common; return { coins: u[0] * CHEST_CONV.gold, cards: u[1] * CHEST_CONV.scroll }; },
+  // como en el género: colocar un legendario en una raid no da cartas suyas (salen de cofres y del pergamino semanal)
+  noRaidCards: ['Legendary'],
+  // pergamino legendario de la semana: cartas de un legendario a elegir, una compra por semana (grande o pequeño), con llaves
+  legend: { tiers: [{ cards: 5, keys: 40 }, { cards: 2, keys: 18 }],
+            weekMs: 7 * 24 * 60 * 60 * 1000, epoch: Date.UTC(2024, 0, 1) },   // la semana empieza el lunes (UTC)
 };
+// Desbloquear: [monedas, cartas] por rareza. Base del Excel (10 de oro y 5 pergaminos) y un poco más en míticos y legendarios.
+const UNLOCK = { Common: [10, 5], Uncommon: [10, 5], Rare: [10, 5], Mythic: [12, 6], Legendary: [15, 7] };
+const legendWeek = (now = Date.now()) => Math.floor((now - ECON.legend.epoch) / ECON.legend.weekMs);
 
 /* Coste de subir de nivel, en "unidades del Excel" [oro, pergaminos] (tabla de viewer del Excel de nivelado).
    Se pasa a monedas y cartas con los MISMOS factores que los cofres (CHEST_CONV), para que no se separen nunca.
    steps[i] = coste de pasar del nivel i+1 al i+2. El Excel solo cubre común, poco común y rara:
    míticos y legendarios pagan más (rarityMul, decisión nuestra). */
 const LEVELING = {
-  unlock: [10, 5],
   steps: [
     [25, 15], [35, 20], [50, 25], [100, 50],                                   // 1→5
     [120, 60], [140, 70], [160, 80], [180, 90], [200, 100],                    // 5→10
@@ -58,7 +65,7 @@ const STARTERS = ['caballero', 'guerrero', 'arquero'];
 
 /* Campos del perfil que solo cambian con estas acciones (con cuenta, solo en el servidor).
    El resto (nombre, campaña, Twitch) lo guarda el navegador. */
-const ECON_FIELDS = ['coins', 'keys', 'potions', 'slots', 'chars', 'stats', 'shopBought', 'chests'];
+const ECON_FIELDS = ['coins', 'keys', 'potions', 'slots', 'chars', 'stats', 'shopBought', 'chests', 'legendWeek'];
 const CHESTS_PENDING_MAX = 20;        // cofres ganados sin abrir que se guardan
 
 const unlockedIn = (p, t) => STARTERS.includes(t) || !!(p.chars[t] && p.chars[t].unlocked);
@@ -104,14 +111,6 @@ const ECONOMIA = {
     for (const k in it.give) p[k] += it.give[k];
     return { ok: true, give: it.give };
   },
-  /** Comprar el siguiente espacio de raid. */
-  slot(p) {
-    const cost = ECON.slotCost[p.slots - ECON.slotsBase];
-    if (cost == null) return { err: 'Ya tienes el máximo.' };
-    if (p.coins < cost) return { err: 'No tienes suficientes monedas.' };
-    p.coins -= cost; p.slots++;
-    return { ok: true, slots: p.slots };
-  },
   /** Comprar una oferta de cartas de la hora (las ofertas salen del nombre y la hora: iguales en navegador y servidor). */
   offer(p, { id }, rng, now = Date.now()) {
     const h = shopHour(now);
@@ -122,6 +121,17 @@ const ECONOMIA = {
     if (p.coins < o.cost) return { err: 'No tienes suficientes monedas.' };
     p.coins -= o.cost; p.shopBought.ids.push(o.id); cardsTo(p, o.type, o.n);
     return { ok: true, type: o.type, n: o.n };
+  },
+  /** Pergamino legendario de la semana: cartas del legendario que se elija; tier 0 grande, 1 pequeño. Una compra por semana. */
+  legend(p, { t, tier = 0 }, rng, now = Date.now()) {
+    if (!TYPES[t] || TYPES[t].rarity !== 'Legendary') return { err: 'Solo personajes legendarios.' };
+    const o = ECON.legend.tiers[tier];
+    if (!o) return { err: 'Esa oferta no existe.' };
+    const w = legendWeek(now);
+    if (p.legendWeek === w) return { err: 'Ya lo has comprado esta semana.' };
+    if (p.keys < o.keys) return { err: 'No tienes suficientes llaves.' };
+    p.keys -= o.keys; p.legendWeek = w; cardsTo(p, t, o.cards);
+    return { ok: true, type: t, n: o.cards };
   },
   /** Abrir un cofre: con llaves (los que se compran) o uno ganado en una raid (free: tiene que estar en p.chests). */
   chest(p, { key, free }, rng = Math.random) {
@@ -163,7 +173,7 @@ const ECONOMIA = {
       chest: raidChest(win, mvp, kind, bonus && bonus.chestUp) };
     if (win) {
       for (const [t, n] of Object.entries(units || {})) {
-        if (!TYPES[t] || !(n > 0)) continue;
+        if (!TYPES[t] || !(n > 0) || ECON.noRaidCards.includes(TYPES[t].rarity)) continue;
         const k = Math.round(n) * ECON.cardsPerWin; cardsTo(p, t, k); out.cards.push({ type: t, n: k });
       }
       if (bonus) {

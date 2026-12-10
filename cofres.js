@@ -106,14 +106,16 @@ function chestSummary(key) {
   return p.join(' · ');
 }
 
-/* ---------- Tienda de cartas: cada hora salen ofertas nuevas ----------
+/* ---------- Tienda de cartas: cada 6 horas salen ofertas nuevas ----------
    Cada oferta: cartas de un personaje al azar (los más raros salen menos), con precio en monedas por carta.
+   Los legendarios no se venden aquí: salen de los cofres y del pergamino legendario de la semana (ECON.legend).
+   (hourMs y shopHour conservan el nombre, pero el periodo es de 6 horas.)
    Todos los jugadores ven ofertas distintas (la semilla mezcla la hora y el nombre). Cada oferta se compra una vez. */
 const CARD_SHOP = {
-  offers: 3,
-  hourMs: 60 * 60 * 1000,
+  offers: 6,
+  hourMs: 6 * 60 * 60 * 1000,
   lot: { Common:   { n: 5, each: 4 },  Uncommon: { n: 4, each: 6 },  Rare: { n: 3, each: 10 },
-         Mythic:   { n: 2, each: 15 }, Legendary: { n: 1, each: 25 } },
+         Mythic:   { n: 2, each: 15 } },
 };
 const shopHour = (now = Date.now()) => Math.floor(now / CARD_SHOP.hourMs);
 function cardShopOffers(hour, who = '') {
@@ -121,7 +123,8 @@ function cardShopOffers(hour, who = '') {
   for (const ch of String(who)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   const rng = mulberry32(h), out = [];
   for (let i = 0; i < CARD_SHOP.offers; i++) {
-    const type = randomType(rng, out.map(o => o.type)), L = CARD_SHOP.lot[TYPES[type].rarity];
+    const skip = out.map(o => o.type).concat(Object.keys(TYPES).filter(k => !CARD_SHOP.lot[TYPES[k].rarity]));
+    const type = randomType(rng, skip), L = CARD_SHOP.lot[TYPES[type].rarity];
     out.push({ id: `${hour}-${i}`, type, n: L.n, cost: L.n * L.each });
   }
   return out;

@@ -165,7 +165,7 @@ $('playerName').addEventListener('change', e => {
 // ---------- Lobby ----------
 function renderLobby() {
   $('slotInfo').innerHTML = T`Estás en <b>${S.joined.length}/${P.slots}</b> raids` +
-    (P.slots < ECON.slotsBase + ECON.slotCost.length ? ` · <button class="btn tiny" data-go="tienda">${T('Desbloquear más espacios')}</button>` : '');
+    (P.slots < ECON.slotsMax ? ` · <button class="btn tiny" data-go="tienda">${T('Desbloquear más espacios')}</button>` : '');
   const list = S.raids.filter(r => !r.campaign);
   $('slotInfo').classList.toggle('hidden', !list.length);
   if (!DEMO_RAIDS) { mpRenderLobby(); renderWallet(); return; }   // raids reales de los streamers (multi.js)
@@ -689,11 +689,11 @@ function flyRewards(from, { coins = 0, keys = 0, potions = 0 }, held = false) {
 /** Las pociones no se venden si pasarías del máximo. */
 const shopFull = it => !!it.give.potions && P.potions + it.give.potions > ECON.potionMax;
 function renderShop() {
-  const nextSlot = P.slots - ECON.slotsBase;
-  const slotItem = nextSlot < ECON.slotCost.length
-    ? `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>${T`Espacio de raid ${P.slots + 1}`}</h3>
+  const slotPack = PAY.packs.find(p => p.kind === 'slot' && p.slot === P.slots + 1);      // el siguiente espacio, con dinero real
+  const slotItem = slotPack
+    ? `<div class="shopcard premium"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>${T`Espacio de raid ${P.slots + 1}`}</h3>
         <div class="muted small">${T`Participa en ${P.slots + 1} raids a la vez`}</div>
-        <button class="btn primary" data-slot ${P.coins >= ECON.slotCost[nextSlot] ? '' : 'disabled'}>${ECON.slotCost[nextSlot]} 🪙</button></div>`
+        <button class="btn primary" data-pack="${slotPack.id}">${fmtPrice(slotPack.price)}</button></div>`
     : `<div class="shopcard"><div class="big-icon">${ico('espacio_raid', 96)}</div><h3>${T('Espacios de raid')}</h3><div class="muted small">${T`¡Tienes el máximo (${P.slots})!`}</div></div>`;
   if (typeof renderPremiumShop === 'function') renderPremiumShop();
   $('shopList').innerHTML = slotItem + ECON.shop.map(it => `
@@ -705,6 +705,14 @@ function renderShop() {
     return `<div class="shopcard ${sold ? 'sold' : ''}"><div class="big-icon">${portrait(o.type, 96)}</div>
       <h3>${T`${o.n} ${cardWord(o.n)} de ${b.name}`}</h3><div class="small" style="color:${rar.color}">${rar.name}${isUnlocked(o.type) ? '' : ' · ' + T('🔒 bloqueado')}</div>
       <button class="btn primary" data-offer="${o.id}" ${!sold && P.coins >= o.cost ? '' : 'disabled'}>${sold ? T('Comprado') : `${o.cost} 🪙`}</button></div>`;
+  }).join('');
+  const bought = P.legendWeek === legendWeek();
+  $('shopLegend').innerHTML = Object.keys(TYPES).filter(t => TYPES[t].rarity === 'Legendary').map(t => {
+    const b = TYPES[t];
+    return `<div class="shopcard r-legendary ${bought ? 'sold' : ''}"><div class="big-icon">${portrait(t, 96)}</div>
+      <h3>${b.name}</h3><div class="small" style="color:${RARITY.Legendary.color}">${RARITY.Legendary.name}${isUnlocked(t) ? '' : ' · ' + T('🔒 bloqueado')}</div>
+      ${bought ? `<button class="btn primary" disabled>${T('Comprado esta semana')}</button>` : ECON.legend.tiers.map((o, i) =>
+        `<button class="btn ${i === 0 ? 'primary' : ''} legend-btn" data-legend="${t}" data-tier="${i}" ${P.keys >= o.keys ? '' : 'disabled'}>${o.cards} ${cardWord(o.cards)} · ${o.keys} 🔑</button>`).join('')}</div>`;
   }).join('');
   tickShopTimer();
   animatePortraits();
@@ -718,12 +726,31 @@ function cardOffers() {
 function tickShopTimer() {
   const el = $('shopTimer'); if (!el) return;
   const left = (shopHour() + 1) * CARD_SHOP.hourMs - Date.now();
-  el.textContent = T`Ofertas nuevas en ${fmtTime(left / 1000)}`;
+  const sec = left / 1000;                     // la tienda cambia cada 6 h: h:mm:ss
+  el.textContent = T`Ofertas nuevas en ${sec >= 3600 ? `${Math.floor(sec / 3600)}:${fmtTime(sec % 3600).padStart(5, '0')}` : fmtTime(sec)}`;
+  const lt = $('legendTimer');
+  if (lt) {
+    const s = Math.max(0, ((legendWeek() + 1) * ECON.legend.weekMs + ECON.legend.epoch - Date.now()) / 1000);
+    lt.textContent = T`Nuevo pergamino en ${Math.floor(s / 86400)} d ${Math.floor(s % 86400 / 3600)} h`;
+  }
 }
 setInterval(() => {
   if (S.screen !== 'tienda') return;
   if (P.shopBought && P.shopBought.hour !== shopHour()) renderShop(); else tickShopTimer();
 }, 1000);
+$('shopLegend').addEventListener('click', e => {
+  const b = e.target.closest('[data-legend]'); if (!b) return;
+  const t = b.dataset.legend, tier = +b.dataset.tier, o = ECON.legend.tiers[tier];
+  if (P.legendWeek === legendWeek() || !o || P.keys < o.keys) return;
+  b.disabled = true;
+  econDo('legend', { t, tier }).then(r => {
+    if (r.ok) {
+      Juice.burstEl(b, { n: 40, speed: 360, shape: 'star' }); Juice.sfx('revealBig'); Juice.bump(b.closest('.shopcard'));
+      toast(T`+${r.n} ${cardWord(r.n)} de ${TYPES[t].name}`, 'win');
+    }
+    renderShop(); renderWallet();
+  });
+});
 $('shopCards').addEventListener('click', e => {
   const b = e.target.closest('[data-offer]'); if (!b) return;
   const o = cardOffers().find(x => x.id === b.dataset.offer);
@@ -738,7 +765,7 @@ $('shopCards').addEventListener('click', e => {
   });
 });
 $('shopList').addEventListener('click', e => {
-  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-slot]');
+  const b = e.target.closest('[data-buy]'), s = e.target.closest('[data-pack]');
   if (b) {
     const it = ECON.shop.find(x => x.id === b.dataset.buy);
     if (P.coins < it.cost || shopFull(it)) return;
@@ -748,17 +775,7 @@ $('shopList').addEventListener('click', e => {
       renderShop();
     });
   }
-  if (s) {
-    const cost = ECON.slotCost[P.slots - ECON.slotsBase];
-    if (cost == null || P.coins < cost) return;
-    s.disabled = true;
-    econDo('slot').then(r => {
-      renderShop();
-      if (!r.ok) return;
-      Juice.sfx('levelUp'); Juice.confetti(70);
-      Juice.banner(T`¡${P.slots} raids a la vez!`, T('Nuevo espacio de raid desbloqueado'), 'gold', ico('espacio_raid', 144));
-    });
-  }
+  if (s) { S.pack = s.dataset.pack; go('pago'); }          // espacio de raid: página de pago (pagos.js)
 });
 $('resetBtn').onclick = () => {
   if (!confirm(T('¿Borrar todo tu progreso (monedas, llaves, pociones y niveles)?'))) return;
