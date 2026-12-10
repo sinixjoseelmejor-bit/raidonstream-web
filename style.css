@@ -2,6 +2,8 @@
    Rango de pesos para que el navegador no le invente una negrita borrosa. */
 @font-face { font-family: 'PixelRaid'; src: url(assets/ui/fuente/pixelraid.ttf) format('truetype');
   font-weight: 100 900; font-display: block; }
+/* El título del juego va con la fuente pixel (el resto de la interfaz, con la letra del sistema) */
+.logo, .hero h1, .ld-logo { font-family: PixelRaid, "Segoe UI", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #14161c; color: #e8e4d8;
   font-family: "Segoe UI", system-ui, sans-serif; }
@@ -15,7 +17,7 @@ button { font: inherit; }
 /* ---------- Barra superior ---------- */
 .topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: #1b1e26;
   border-bottom: 1px solid #2a2e39; flex-wrap: wrap; }
-.logo { background: none; border: 0; color: #f3c45a; font-size: 22px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+.logo { background: none; border: 0; color: #f3c45a; font-size: 20px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
 .topbar nav { display: flex; gap: 4px; flex: 1; }
 .topbar nav button { background: none; border: 0; color: #c9c4b6; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
 .topbar nav button:hover { background: #262a35; }
@@ -43,7 +45,7 @@ canvas.portrait { image-rendering: pixelated; }
 /* ---------- Menú principal ---------- */
 #scr-menu { background: radial-gradient(ellipse at top, #2c3a2a 0%, #14161c 70%); }
 .hero { max-width: 640px; margin: 0 auto; padding: 50px 20px; text-align: center; }
-.hero h1 { font-size: 64px; margin: 0; color: #f3c45a; letter-spacing: 3px; text-shadow: 0 4px 0 #7a4f10, 0 10px 30px #000; }
+.hero h1 { font-size: 60px; margin: 0; color: #f3c45a; letter-spacing: 3px; text-shadow: 0 4px 0 #7a4f10, 0 10px 30px #000; }
 .tagline { color: #c9c4b6; font-size: 18px; }
 .menu-chars { display: flex; justify-content: center; gap: 24px; margin: 24px 0; }
 .namefield { display: flex; flex-direction: column; gap: 6px; align-items: center; color: #9a968a; font-size: 13px; }
@@ -610,14 +612,14 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .share-dot::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: #e0b050; border-radius: 50%; vertical-align: 0; }
 .share-dot.on { color: #6fd06f; }
 .share-dot.on::before { background: #4cd964; box-shadow: 0 0 6px #4cd964; animation: mpPulse 1.6s infinite; }
-.share-code { font: 900 34px/1.1 Consolas, 'Courier New', monospace; letter-spacing: 8px; text-align: center; color: #ffd86a;
+.share-code { font: 900 30px/1.1 Consolas, 'Courier New', monospace; letter-spacing: 8px; text-align: center; color: #ffd86a;
   text-shadow: 0 2px 0 #7a4f10, 0 0 18px #ffd86a55; cursor: pointer; user-select: all; padding: 2px 0 2px 8px; }
 .share-code:hover { color: #fff0b0; }
 .share-link { display: flex; gap: 6px; align-items: center; }
 .share-link input { flex: 1; min-width: 0; font-size: 12px; padding: 4px 6px; }
 .share-link .btn, .share-foot .btn { font-size: 12px; padding: 0 8px; white-space: nowrap; }
 .share-foot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
-.code-input { display: block; width: 260px; margin: 12px auto; text-align: center; font: 900 38px Consolas, 'Courier New', monospace;
+.code-input { display: block; width: 260px; margin: 12px auto; text-align: center; font: 900 40px Consolas, 'Courier New', monospace;
   letter-spacing: 10px; text-transform: uppercase; color: #ffd86a; padding: 6px 0 6px 10px; }
 .code-input::placeholder { color: #ffd86a33; }
 .join-as { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0 4px; color: #d8d2c0; font-size: 14px; }
@@ -759,13 +761,13 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 
   /* menú principal */
   .hero { padding: 18px 10px; }
-  .hero h1 { font-size: 38px; letter-spacing: 1px; }
+  .hero h1 { font-size: 40px; letter-spacing: 1px; }
   .tagline { font-size: 14px; }
   .menu-chars { gap: 4px 8px; margin: 14px 0; }
   .menu-chars canvas { width: 46px !important; height: 46px !important; }
   .tw-btn.big { min-width: 0; width: 100%; font-size: 16px; }
   .menu-buttons { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .btn.big { min-width: 0; font-size: 14px; padding: 10px 6px; }
+  .btn.big { min-width: 0; font-size: 13px; padding: 10px 4px; white-space: normal; line-height: 1.15; text-align: center; }
   .btn.big img.ico { width: 24px; height: 24px; }
 
   /* ventanas (cofres, avisos) */
@@ -793,7 +795,7 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 }
 @media (max-width: 380px) {
   .logo { font-size: 15px; }
-  .hero h1 { font-size: 32px; }
+  .hero h1 { font-size: 30px; }
   .raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -881,7 +883,7 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
   background: #101115 url(assets/ui/marcos/fondo.png) 0 0 / 128px repeat; image-rendering: pixelated; transition: opacity .4s; }
 #loader.ld-out { opacity: 0; pointer-events: none; }
 .ld-box { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.ld-logo { color: #f3c45a; font-size: 34px; font-weight: 800; letter-spacing: 2px; text-shadow: 0 3px 0 #6b4512; }
+.ld-logo { color: #f3c45a; font-size: 30px; font-weight: 800; letter-spacing: 2px; text-shadow: 0 3px 0 #6b4512; }
 #loader canvas { width: 480px; max-width: 92vw; height: auto; aspect-ratio: 96 / 52; image-rendering: pixelated; }
 .ld-bar { width: 420px; max-width: 86vw; height: 28px; border: 6px solid; border-image: url(assets/ui/marcos/scroll_pista.png) 3 fill stretch; }
 .ld-fill { height: 100%; width: 0; background: #e3a23a repeating-linear-gradient(90deg, #f2b54c 0 8px, #e3a23a 8px 16px);

@@ -105,7 +105,7 @@ const Loader = (() => {
       if (p.k === 'spark') { x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
       else if (p.k === 'smoke') { x.globalAlpha = 1 - p.t / 0.7; x.fillStyle = '#9a968a';
         const r = 1 + Math.floor(p.t * 5); x.fillRect(Math.round(p.x) - r, Math.round(p.y) - r, r * 2, r * 2); x.globalAlpha = 1; }
-      else { x.globalAlpha = 1 - Math.max(0, p.t - 0.5) / 0.3; x.font = `${p.crit ? 20 : 10}px PixelRaid, monospace`; x.textAlign = 'center';
+      else { x.globalAlpha = 1 - Math.max(0, p.t - 0.5) / 0.3; x.font = "10px PixelRaid, monospace"; x.textAlign = 'center';
         const y = Math.round(p.y - p.t * 9); x.fillStyle = '#000'; x.fillText(p.txt, p.x + 1, y + 1);
         x.fillStyle = p.crit ? '#ffd23a' : '#fff'; x.fillText(p.txt, p.x, y); x.globalAlpha = 1; }
     }
