@@ -79,14 +79,17 @@ const RIVER_GAP = 24;                     // hueco de suelo entre dos tramos de 
 
 // ---------- Carga de imágenes y máscaras alfa ----------
 const mapImg = {};      // nombre -> { img, w, h, alpha: Uint8ClampedArray }
-async function loadMapAssets() {
+function mapAssetNames() {
   const names = new Set();
   for (const b of Object.values(BIOMES)) {
     [b.floor, ...b.patches, ...b.hazards, ...b.solids, ...b.decor, ...b.big.map(x => x.img)].forEach(n => names.add(n));
     b.big.filter(x => x.kind === 'water').forEach(x => names.add(x.img + '_zone'));
     if (b.river.art) { names.add(b.river.art + '_v'); names.add(b.river.art + '_h'); }
   }
-  await Promise.all([...names].map(async n => {
+  return [...names];
+}
+async function loadMapAssets() {
+  await Promise.all(mapAssetNames().map(async n => {
     const img = await loadImg(MAP_DIR + n + '.png');
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0);

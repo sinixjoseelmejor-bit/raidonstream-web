@@ -327,8 +327,8 @@ function pad(r, p) { return { x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2
 // ---------- Sprites ----------
 const sprites = {};
 function loadImg(src) {
-  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i);
-    i.onerror = () => rej(new Error(T`No se pudo cargar ${src}`)); i.src = src; });
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => { Loader.tick(); res(i); };
+    i.onerror = () => { Loader.tick(); rej(new Error(T`No se pudo cargar ${src}`)); }; i.src = src; });
 }
 function tint(img, color, alpha) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;

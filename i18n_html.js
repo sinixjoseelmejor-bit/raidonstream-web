@@ -8,6 +8,7 @@ I18N.add({
   'Cofres': ['Chests', 'Coffres'],
   'Tienda': ['Shop', 'Boutique'],
   'Mapas': ['Maps', 'Cartes'],
+  'Cargando…': ['Loading…', 'Chargement…'],
   'Únete a las raids, despliega a tus héroes y derrota al jefe del campamento.': ['Join raids, deploy your heroes and defeat the camp boss.', 'Rejoins les raids, déploie tes héros et terrasse le boss du campement.'],
   'Tu nombre de jugador': ['Your player name', 'Ton nom de joueur'],
   'Unirse a la raid': ['Join the raid', 'Rejoindre le raid'],

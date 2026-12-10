@@ -871,3 +871,17 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
   .charcard.r-legendary, .char-art .aura, .char-art .spark, .char-art canvas, .charcard::after, .rarity-tag { animation: none !important; }
   .char-art .spark { display: none; }
 }
+
+/* ---------- Pantalla de carga (loader.js) ---------- */
+#loader { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: #101115 url(assets/ui/marcos/fondo.png) 0 0 / 128px repeat; image-rendering: pixelated; transition: opacity .4s; }
+#loader.ld-out { opacity: 0; pointer-events: none; }
+.ld-box { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.ld-logo { color: #f3c45a; font-size: 34px; font-weight: 800; letter-spacing: 2px; text-shadow: 0 3px 0 #6b4512; }
+#loader canvas { width: 480px; max-width: 92vw; height: auto; aspect-ratio: 96 / 52; image-rendering: pixelated; }
+.ld-bar { width: 420px; max-width: 86vw; height: 28px; border: 6px solid; border-image: url(assets/ui/marcos/scroll_pista.png) 3 fill stretch; }
+.ld-fill { height: 100%; width: 0; background: #e3a23a repeating-linear-gradient(90deg, #f2b54c 0 8px, #e3a23a 8px 16px);
+  box-shadow: inset 0 -4px 0 #b9761f, inset 0 3px 0 #ffd88a; animation: ld-stripes .6s linear infinite; }
+@keyframes ld-stripes { to { background-position: 16px 0; } }
+.ld-txt { color: #c9c4b6; font-size: 14px; letter-spacing: 1px; }
+.ld-txt b { color: #f3c45a; }
