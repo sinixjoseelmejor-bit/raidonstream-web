@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.31 · 10/12/2026';
+const GAME_VERSION = '0.32 · 10/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -259,10 +259,12 @@ function renderRaidScreen() {
     : T`Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidad al entrar, ${every}`;
   $('rsCells').checked = S.showCells;
   if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
+  const exempt = cdExempt(r);
   $('rsPick').innerHTML = Object.keys(TYPES).map(t => !isUnlocked(t)
     ? `<div class="pickcard locked" title="${T`Desbloquea a ${TYPES[t].name} en Personajes`}">${portrait(t, 56)}
       <b>${TYPES[t].name}</b><span>${T('🔒 bloqueado')}</span></div>` : `
-    <div class="pickcard ${S.pick === t ? 'sel' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
+    <div class="pickcard ${S.pick === t ? 'sel' : ''} ${!exempt && cooldownLeft(P, t) ? 'cooling' : ''}" data-pick="${t}">${portrait(t, 56, S.epic && !(camp && !campCaptainPlaced(r)))}
+      ${!exempt && cooldownLeft(P, t) ? `<i class="cd" data-cd="${t}" title="${T('Se está recuperando: podrás volver a colocarlo cuando acabe')}">${fmtTime(cooldownLeft(P, t) / 1000)}</i>` : ''}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>${T`nv.${P.chars[t].level}`}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
   const epics = r.roster.filter(u => u.owner === myName(r) && u.epic).length;
@@ -282,12 +284,17 @@ function canPlace(r) {
 /** «Puedes colocar N más» o «siguiente unidad en mm:ss». */
 function quotaText(r, me) {
   const n = r.unitsOf(me), free = r.unitQuota(me) - n;
-  return free > 1 ? T`<b>Puedes colocar ${free} unidades</b> (cualquier personaje, también repetidos).`
-    : free > 0 ? T`<b>Puedes colocar ${free} unidad</b> (cualquier personaje, también repetidos).`
+  return free > 1 ? T`<b>Puedes colocar ${free} unidades</b> (cada personaje se recupera un rato después de colocarlo).`
+    : free > 0 ? T`<b>Puedes colocar ${free} unidad</b> (cada personaje se recupera un rato después de colocarlo).`
     : T`Siguiente unidad en <b>${fmtTime(r.nextUnitIn(me))}</b>.`;
 }
 function tickRaidSide() {
   const r = curRaid(); if (!r) return;
+  for (const el of document.querySelectorAll('#rsPick [data-cd]')) {
+    const left = cooldownLeft(P, el.dataset.cd);
+    if (!left) { renderRaidScreen(); return; }              // ya está listo: se vuelve a dibujar la lista
+    el.textContent = fmtTime(left / 1000);
+  }
   let msg;
   const me = myName(r);
   if (r.campaign && !r.guest) {
@@ -355,9 +362,18 @@ $('rsCells').addEventListener('change', e => { S.showCells = e.target.checked; }
 $('rsAuto').onclick = () => placeMine(null, null);
 
 const campCaptainPlaced = r => r.roster.some(u => u.player && u.captain);
+/** ¿La siguiente unidad no tiene enfriamiento? Solo el ★ Capitán del streamer (su primera unidad en la campaña). */
+const cdExempt = r => !!r && !!r.campaign && !r.guest && !campCaptainPlaced(r);
+/** Aviso de que `t` se está recuperando. */
+function cooldownToast(t) {
+  toast(T`${TYPES[t].name} se está recuperando: vuelve en ${fmtTime(cooldownLeft(P, t) / 1000)}.`, 'err');
+  const el = document.querySelector(`#rsPick [data-pick="${t}"]`); if (el) Juice.shake(el);
+}
 function placeMine(x, y) {
   const r = curRaid(); if (!r) return;
   if (!isUnlocked(S.pick)) { toast(T`${TYPES[S.pick].name} está bloqueado.`, 'err'); return; }
+  const exempt = cdExempt(r);
+  if (!exempt && cooldownLeft(P, S.pick)) { cooldownToast(S.pick); return; }
   if (S.epic && r.roster.filter(u => u.owner === myName(r) && u.epic).length >= EPIC_PER_RAID) {
     toast(T`Ya tienes ${EPIC_PER_RAID} unidades épicas en esta raid: las demás serán normales.`, 'err'); S.epic = false; renderRaidScreen(); return;
   }
@@ -369,13 +385,16 @@ function placeMine(x, y) {
     const captain = !campCaptainPlaced(r), epic = S.epic && !captain;
     const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, captain, epic, player: true });
     if (err) { toast(esc(err), 'err'); return; }
+    if (!captain) { cooldownStart(P, S.pick); persist(); }
     if (epic) { econDo('epic'); S.epic = false; }
     Juice.bump($('rsStatus')); $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
     renderRaidScreen(); return;
   }
   const err = r.addUnit({ owner: P.name, type: S.pick, level: c.level, spec: c.spec, x, y, epic: S.epic, player: true });
   if (err) { toast(esc(err), 'err'); return; }
-  if (S.epic) { econDo('epic'); S.epic = false; renderRaidScreen(); }
+  cooldownStart(P, S.pick); persist();
+  if (S.epic) econDo('epic');
+  S.epic = false; renderRaidScreen();
   tickRaidSide();
   $('rsStatus').classList.remove('flash'); void $('rsStatus').offsetWidth; $('rsStatus').classList.add('flash');
   if (S.screen === 'lobby') renderLobby();

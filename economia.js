@@ -17,6 +17,9 @@ const ECON = {
   slotsBase: 3,                       // raids a la vez
   slotsMax: 5,                        // el 4.º y el 5.º espacio se compran con dinero real (PAY.packs en pagos.js)
   epicCost: 5,                        // pociones para desplegar una unidad épica (como mucho EPIC_PER_RAID por raid)
+  // enfriamiento al colocar un personaje, en minutos por rareza (el género usa 10/30/60/120/240; aquí algo menos).
+  // Se comparte entre todas las raids; la épica comparte el de su personaje y el ★ Capitán del streamer no lo tiene.
+  cooldownMin: { Common: 8, Uncommon: 20, Rare: 45, Mythic: 90, Legendary: 180 },
   potionMax: 100,                     // máximo de pociones que se pueden tener
   cardsPerWin: 1,                     // cartas por cada unidad tuya en una raid ganada (1 pergamino)
   shop: [
@@ -36,6 +39,18 @@ const ECON = {
   legend: { tiers: [{ cards: 5, keys: 40 }, { cards: 2, keys: 18 }],
             weekMs: 7 * 24 * 60 * 60 * 1000, epoch: Date.UTC(2024, 0, 1) },   // la semana empieza el lunes (UTC)
 };
+/** Milisegundos de enfriamiento que le quedan a `type` en el perfil `p` (0: listo). */
+function cooldownLeft(p, type, now = Date.now()) { return Math.max(0, ((p.cd && p.cd[type]) || 0) - now); }
+/** Duración del enfriamiento de `type` en ms. */
+const cooldownMs = type => (ECON.cooldownMin[TYPES[type].rarity] || 0) * 60000;
+/** Empieza el enfriamiento de `type` (y quita los que ya acabaron). Devuelve el valor anterior para poder deshacerlo. */
+function cooldownStart(p, type, now = Date.now()) {
+  const prev = (p.cd && p.cd[type]) || 0, cd = {};
+  for (const [k, v] of Object.entries(p.cd || {})) if (TYPES[k] && v > now) cd[k] = v;
+  cd[type] = now + cooldownMs(type);
+  p.cd = cd;
+  return prev;
+}
 // Desbloquear: [monedas, cartas] por rareza. Base del Excel (10 de oro y 5 pergaminos) y un poco más en míticos y legendarios.
 const UNLOCK = { Common: [10, 5], Uncommon: [10, 5], Rare: [10, 5], Mythic: [12, 6], Legendary: [15, 7] };
 const legendWeek = (now = Date.now()) => Math.floor((now - ECON.legend.epoch) / ECON.legend.weekMs);

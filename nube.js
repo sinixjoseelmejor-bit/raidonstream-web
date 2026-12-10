@@ -44,11 +44,18 @@ function cloudCopy() {
 function cloudWriteLocal() { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); renderWallet(); }
 function fillChars(p) { for (const t in TYPES) p.chars[t] ||= { level: 1, cards: 0, spec: null }; return p; }
 
+/** Enfriamientos: los del servidor (raids online) y los de este navegador (campaña), el más largo de cada personaje. */
+function mergeCooldowns(a, b) {
+  const out = {}, now = Date.now();
+  for (const src of [a, b]) for (const [k, v] of Object.entries(src || {})) if (TYPES[k] && v > now) out[k] = Math.max(out[k] || 0, v);
+  return out;
+}
 /** Copia la economía del servidor en el perfil local. */
 function cloudMerge(profile) {
   if (!profile) return;
   fillChars(profile);
   for (const k of ECON_FIELDS) P[k] = profile[k];
+  P.cd = mergeCooldowns(P.cd, profile.cd);
   cloudWriteLocal();
 }
 /** Usa el perfil del servidor entero. Conserva la partida a medias de este navegador si es de la misma campaña. */
@@ -58,6 +65,7 @@ function cloudAdopt(profile) {
   const p = fillChars(profile);
   if (keep) p.campaign.live = keep;
   if (!p.twitch && P.twitch) p.twitch = P.twitch;
+  p.cd = mergeCooldowns(P.cd, profile.cd);
   p.cloud = { id: CLOUD.session.id, dirty: false };
   P = p;
   cloudWriteLocal();

@@ -219,4 +219,9 @@ I18N.add({
   'Aleatorio': ['Random', 'Aléatoire'],
   'Según la seed': ['From the seed', 'Selon la seed'],
   'Versión {0}': ['Version {0}', 'Version {0}'],
+  'Se está recuperando: podrás volver a colocarlo cuando acabe': ['Recovering: you can place it again when it ends', 'En récupération : tu pourras le replacer à la fin'],
+  '{0} se está recuperando: vuelve en {1}.': ['{0} is recovering: back in {1}.', '{0} récupère : de retour dans {1}.'],
+  'Ese personaje aún se está recuperando.': ['That character is still recovering.', 'Ce personnage récupère encore.'],
+  '<b>Puedes colocar {0} unidades</b> (cada personaje se recupera un rato después de colocarlo).': ['<b>You can place {0} units</b> (each character needs a while to recover after being placed).', '<b>Tu peux placer {0} unités</b> (chaque personnage récupère un moment après avoir été placé).'],
+  '<b>Puedes colocar {0} unidad</b> (cada personaje se recupera un rato después de colocarlo).': ['<b>You can place {0} unit</b> (each character needs a while to recover after being placed).', '<b>Tu peux placer {0} unité</b> (chaque personnage récupère un moment après avoir été placé).'],
 });

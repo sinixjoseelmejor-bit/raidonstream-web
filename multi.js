@@ -391,6 +391,9 @@ function mpPlace(x, y) {
 
 function mpPlaced(m) {
   MP.placing = false;
+  // enfriamiento: lo dice el servidor (con cuenta lo lleva él; sin cuenta, este navegador)
+  if (TYPES[m.type] && m.cd > 0) { P.cd = { ...(P.cd || {}), [m.type]: Date.now() + m.cd }; cloudWriteLocal(); }
+  if (!m.ok && m.cd > 0 && TYPES[m.type]) { cooldownToast(m.type); if (S.screen === 'raid') renderRaidScreen(); return; }
   if (!m.ok) { toast(esc(m.err ? Tx(m.err) : T('No se pudo colocar la unidad.')), 'err'); return; }
   if (m.epic && !m.again) {
     S.epic = false;

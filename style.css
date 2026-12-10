@@ -182,6 +182,10 @@ select { background: #151820; border: 1px solid #353a48; color: #e8e4d8; border-
 .enemy-list canvas.portrait { background: #0003; border-radius: 6px; }
 .reward-box { background: #13151b; border-radius: 8px; padding: 8px; font-size: 14px; }
 .pickcard.used { opacity: 0.4; }
+.pickcard { position: relative; }
+.pickcard.cooling canvas, .pickcard.cooling img { filter: grayscale(1) brightness(.55); }
+.pickcard .cd { position: absolute; top: 18px; left: 0; right: 0; font-style: normal; font-weight: bold; font-size: 15px;
+  color: #ffe9b0; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: none; }
 
 /* =========================================================
    JUICE — animaciones de interfaz
@@ -463,6 +467,19 @@ img.ico.inline { height: 1.45em; width: auto; vertical-align: -0.38em; image-ren
    tools/pixellab/ui_marcos.py). Son 9-slice: border-image a 2x (1 px del dibujo = 2 px).
    ========================================================= */
 html, body { background: #101115 url(assets/ui/marcos/fondo.png) repeat; background-size: 128px; }
+/* Barra de desplazamiento (scroll_* en ui_marcos.py): rail hundido y cursor de oro con 3 muescas, a 2x.
+   El cursor usa el 9-slice solo en el borde (2 px del dibujo) y el centro es color + muescas, para que no se estiren.
+   Chrome/Edge/Safari usan ::-webkit-scrollbar (no hay que poner scrollbar-width ni scrollbar-color en
+   ningún elemento: los desactivaría); Firefox solo admite colores. */
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track { border: 6px solid; border-image: url(assets/ui/marcos/scroll_pista.png) 3 fill stretch; }
+::-webkit-scrollbar-track:horizontal { border: 0; border-image: none; background: #11131a; box-shadow: inset 0 2px #07080b, inset 0 -2px #1c2029; }
+::-webkit-scrollbar-thumb { border: 4px solid; border-image: url(assets/ui/marcos/scroll_cursor.png) 2 stretch;
+  background: #e3a23a url(assets/ui/marcos/scroll_agarre.png) center / 8px 16px no-repeat; image-rendering: pixelated; }
+::-webkit-scrollbar-thumb:horizontal { background-image: url(assets/ui/marcos/scroll_agarre_h.png); background-size: 16px 8px; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { border-image-source: url(assets/ui/marcos/scroll_cursor_hover.png); background-color: #f2b54c; }
+::-webkit-scrollbar-corner { background: #11131a; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-color: #e3a23a #11131a; } }
 body, .topbar, .btn, .tab, .pickcard, .raidcard, .charcard, .chestcard, .shopcard, .modal-box, .status-box,
 .reward-box, .wallet span, .mute-btn, input, select, .lvl, .toast, .topbar nav button, .bar, .camp-map, .raidside { image-rendering: pixelated; }
 
@@ -667,7 +684,7 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .rs-actions .check { grid-column: 1 / -1; font-size: 12px; }
 .rs-actions .check.plain { grid-column: auto; }
 .rs-actions .btn { font-size: 12px; padding: 6px 8px; line-height: 1.2; }
-#rsPick { flex: 1 1 0; min-height: 90px; overflow-y: auto; overflow-x: hidden; align-content: start; padding: 2px 4px 2px 0; scrollbar-width: thin; }
+#rsPick { flex: 1 1 0; min-height: 90px; overflow-y: auto; overflow-x: hidden; align-content: start; padding: 2px 4px 2px 0; }
 .rs-actions .btn, .raidside .share-open { white-space: normal; }
 .raidside .share-box .share-open + .muted { display: none; }
 .raidside .pick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
