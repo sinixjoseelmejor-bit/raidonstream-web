@@ -1022,6 +1022,12 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .gd-terrain.logic .gd-legend { opacity: 1; }
 .gd-legend span { background: #000c; padding: 2px 6px 2px 4px; display: flex; align-items: center; gap: 4px; }
 .gd-legend span::before { content: ''; width: 12px; height: 12px; }
+.gd-mmenu { position: absolute; display: flex; flex-direction: column; padding: 3px; background: #15171ef2; border: 1px solid #ffffff30;
+  border-radius: 6px; font-size: 11px; opacity: 0; transform: scale(.9); transform-origin: top left; transition: opacity .15s, transform .15s; pointer-events: none; }
+.gd-mmenu.on { opacity: 1; transform: none; }
+.gd-mmenu span { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; color: #eef; white-space: nowrap; }
+.gd-mmenu span.hl { background: #ffffff2a; }
+.gd-mmenu i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .gd-legend .b::before { background: rgba(255,40,40,.8); } .gd-legend .s::before { background: rgba(60,140,255,.8); } .gd-legend .f::before { background: rgba(255,150,0,.85); }
 
 /* página 7: cofres */

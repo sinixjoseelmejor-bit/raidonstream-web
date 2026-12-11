@@ -36,7 +36,7 @@ const Guia = (() => {
   const STREAMER = 'Streamer';
   const zoneCenter = Z => ({ x: Z.x + Z.w / 2, y: Z.y + Z.h / 2 });
   /** Dibuja la raid con una cámara { x, y, z } en un canvas del tamaño que sea. */
-  function drawCam(ctx, r, cam, ghost) {
+  function drawCam(ctx, r, cam, ghost, opts) {
     const cw = ctx.canvas.width, ch = ctx.canvas.height;
     const vw = W / cam.z, vh = H / cam.z;
     const sx = clamp(cam.x - vw / 2, 0, W - vw), sy = clamp(cam.y - vh / 2, 0, H - vh);
@@ -44,7 +44,7 @@ const Guia = (() => {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0c0d11'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(k, 0, 0, k, -sx * k, -sy * k);
     ctx.imageSmoothingEnabled = false;
-    r.draw(ctx, ghost);
+    r.draw(ctx, ghost, false, opts);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     return { sx, sy, k };
   }
@@ -230,6 +230,111 @@ const Guia = (() => {
     };
   }
 
+  /** Primera seed de mapa (desde `from`) con la formación `key`. */
+  function seedFor(key, from = 1) { let s = from; while (enemyFormation(s, { x: 1, y: 0 }).key !== key) s++; return s; }
+  // tropa de demostración: de todo un poco, para que se vea dónde va cada tipo en cada formación
+  const DEMO_FOE = ['barbaro', 'barbaro', 'barbaro', 'rata', 'rata', 'lancero_orco', 'esqueleto', 'esqueleto', 'golem_hielo',
+    'arquero_goblin', 'arquero_goblin', 'hostigador', 'bombardero_goblin', 'picaro', 'picaro', 'chaman', 'sacerdote_oseo', 'jabali', 'barbaro', 'arquero_goblin'];
+  const FORM_ORDER = ['muro', 'tenaza', 'ala', 'guardia', 'cuna', 'horda'];
+  const FORM_SHORT = {
+    horda: () => T('sin orden: una línea equilibrada aguanta'),
+    muro: () => T('tanques delante: daño contra blindados'),
+    tenaza: () => T('dos alas: cubre los dos flancos'),
+    ala: () => T('carga por un lado: refuerza ese lado'),
+    guardia: () => T('apiñados: daño en área'),
+    cuna: () => T('punta de tanques: frénala y atácala por los lados'),
+  };
+  /** Las seis formaciones, una tras otra, mirando el campamento enemigo. */
+  function sceneFormations(stage) {
+    const ctx = stage.querySelector('canvas').getContext('2d'), cap = stage.querySelector('.gd-cap');
+    const raids = FORM_ORDER.map((k, i) => {
+      const r = demoRaid(seedFor(k, 50 + i * 37), 'E', [...DEMO_FOE.map(type => ({ type, lvl: 4 })), { type: 'caudillo', lvl: 3, boss: true }]);
+      r.units.forEach(u => { u.spawnT = 99; });
+      const Z = r.map.enemyZone;
+      return { k, r, cam: { x: Z.x + Z.w / 2, y: Z.y + Z.h / 2, z: 1.65 } };
+    });
+    let t = 0;
+    return {
+      tick(dt) {
+        t += dt;
+        const SPAN = 3.6, i = Math.floor(t / SPAN) % raids.length, loc = t % SPAN, R = raids[i];
+        sim(R.r, dt);
+        drawCam(ctx, R.r, R.cam);
+        const cw = ctx.canvas.width, ch = ctx.canvas.height;
+        const fade = Math.max(clamp(1 - loc / 0.3, 0, 1), clamp((loc - (SPAN - 0.3)) / 0.3, 0, 1));
+        if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, cw, ch); }
+        const txt = `🛡 ${FORMATIONS[R.k].name} — ${FORM_SHORT[R.k]()}`;
+        if (cap.textContent !== txt) cap.textContent = txt;
+      },
+    };
+  }
+
+  /** El plan del streamer: arrastra por la zona azul, elige el tipo en el menú y los viewers caen en sus casillas. */
+  function scenePlan(stage) {
+    const ctx = stage.querySelector('canvas').getContext('2d'), menu = stage.querySelector('.gd-mmenu');
+    // [esquina inicial, esquina final, código]: tanques delante, apoyo en medio, distancia detrás
+    const STEPS = [[{ x: 392, y: 250 }, { x: 352, y: 470 }, 't'], [{ x: 300, y: 320 }, { x: 262, y: 400 }, 's'], [{ x: 228, y: 270 }, { x: 160, y: 450 }, 'd']];
+    const DROP = ['caballero', 'arquero', 'cruzado', 'sanador', 'mago', 'caballero', 'arquero', 'santa', 'bombardero', 'arquero'];
+    const items = [...menu.querySelectorAll('[data-c]')];
+    let r, cam, st, t, p, sel, n, dropped;
+    function reset() {
+      r = demoRaid(4242, 'E', [{ type: 'barbaro', lvl: 2 }, { type: 'arquero_goblin', lvl: 2 }, { type: 'caudillo', lvl: 2, boss: true }]);
+      const Z = r.map.allyZone;
+      cam = { x: Z.x + Z.w / 2 + 30, y: Z.y + Z.h / 2, z: 2.2 };
+      st = 'move'; t = 0; n = 0; dropped = 0; sel = null; p = { x: 300, y: 560 };
+    }
+    reset();
+    return {
+      tick(dt) {
+        t += dt; sim(r, dt);
+        const S = STEPS[n];
+        let pressed = false, brush = null;
+        if (st === 'move') {                              // el puntero va a la esquina de la selección
+          const k = ease(Math.min(1, t / 0.6)), from = n ? STEPS[n - 1][1] : { x: 300, y: 560 };
+          p = { x: from.x + (S[0].x - from.x) * k, y: from.y + (S[0].y - from.y) * k };
+          if (t >= 0.8) { st = 'drag'; t = 0; }
+        } else if (st === 'drag') {                       // arrastra: recuadro y casillas seleccionadas
+          const k = ease(Math.min(1, t / 0.9)); pressed = true;
+          p = { x: S[0].x + (S[1].x - S[0].x) * k, y: S[0].y + (S[1].y - S[0].y) * k };
+          sel = { x0: S[0].x, y0: S[0].y, x1: p.x, y1: p.y };
+          brush = { cells: selCells(sel), color: '#fff', rect: sel };
+          if (t >= 1.1) { st = 'menu'; t = 0; }
+        } else if (st === 'menu') {                       // sale el menú y se elige el tipo
+          brush = { cells: selCells(sel), color: '#fff' };
+          pressed = t > 1.0 && t < 1.15;
+          if (t >= 1.15) {
+            selCells(sel).forEach(i => { r.marks[i] = S[2]; });
+            n++; t = 0; st = n < STEPS.length ? 'move' : 'drop';
+          }
+        } else if (st === 'drop') {                       // los viewers pulsan «Al azar»: cada uno cae en lo suyo
+          if (dropped < DROP.length && t > 0.35) {
+            t = 0; r.addUnit({ owner: VIEWERS[dropped], type: DROP[dropped], level: 10 }); dropped++;
+          } else if (dropped >= DROP.length && t > 2) reset();
+        }
+        const { sx, sy, k } = drawCam(ctx, r, cam, null, { brush });
+        // el menú, junto al puntero (en % del lienzo)
+        const show = st === 'menu';
+        menu.classList.toggle('on', show);
+        if (show) {
+          const cw = ctx.canvas.width, ch = ctx.canvas.height;
+          menu.style.left = ((p.x - sx) * k / cw * 100 + 1.5) + '%'; menu.style.top = Math.min(48, (p.y - sy) * k / ch * 100 - 10) + '%';
+          items.forEach(b => b.classList.toggle('hl', t > 0.45 && b.dataset.c === S[2]));
+        }
+        if (st !== 'drop') cursor(ctx, (p.x - sx) * k - 2, (p.y - sy) * k - 2, 2.6, pressed);
+      },
+    };
+    /** Casillas libres de la zona azul dentro del recuadro. */
+    function selCells(q) {
+      const A = r.map.allyZone, out = [];
+      for (let y = Math.floor(Math.min(q.y0, q.y1) / CELL); y <= Math.floor(Math.max(q.y0, q.y1) / CELL); y++)
+        for (let x = Math.floor(Math.min(q.x0, q.x1) / CELL); x <= Math.floor(Math.max(q.x0, q.x1) / CELL); x++) {
+          const mx = (x + 0.5) * CELL, my = (y + 0.5) * CELL;
+          if (inRect(mx, my, A) && !r.map.blocked(mx, my)) out.push(y * COLS + x);
+        }
+      return out;
+    }
+  }
+
   /** Cofres que se abren por turnos. */
   function sceneChests(stage) {
     const items = [...stage.querySelectorAll('.gd-chest')];
@@ -361,7 +466,7 @@ const Guia = (() => {
         <div class="gd-note">${ico('stat_velocidad', 32)}<div><b>${T('No hace falta esperar 30 minutos')}</b>
           <p>${T('La preparación dura <b>como mucho</b> 30 minutos y luego la batalla empieza sola. Mientras tanto puedes hacer otra cosa: jugar otras raids, subir personajes o abrir cofres; la raid sigue su cuenta. Y si eres el streamer, aprovecha para charlar con tus viewers mientras van llegando.')}</p>
           <p>${T('Y si el streamer ve que ya podéis ganar, pulsa <b>⚔ ¡Empezar!</b> y la batalla arranca en ese momento.')}</p></div></div>`),
-      tip: () => T('Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti.') },
+      tip: () => T('Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti (en las casillas que marcó el streamer, si las hay).') },
 
     { icon: 'pocion', title: () => T('Normal, épica y capitán'),
       visual: () => `<div class="gd-stage">${canvasStage()}
@@ -398,6 +503,24 @@ const Guia = (() => {
         <li>${T('El <b>agua</b> ralentiza a la mitad y el <b>suelo ardiente</b> quema.')}</li>
         <li>${T('Las <b>flechas</b> pasan por encima de todo.')}</li></ul>`),
       tip: () => T('En <b>Mapas</b> puedes probar seeds y ver la lógica de cualquier mapa.') },
+
+    { icon: 'nodo_elite', title: () => T('Formaciones enemigas'),
+      visual: () => `<div class="gd-stage">${canvasStage()}<div class="gd-cap"></div></div>`,
+      scene: sceneFormations,
+      body: () => B(`<p>${T('Los enemigos no se colocan al azar: cada nivel tiene una <b>formación</b>, y cada formación trae más de sus tipos (un Muro trae tanques; una Guardia, sanadores).')}</p>
+        <ul class="gd-vs">${FORM_ORDER.map(k => `<li><b>${FORMATIONS[k].name}</b>: ${FORM_SHORT[k]()}.</li>`).join('')}</ul>`),
+      tip: () => T('La formación sale en el mapa de campaña antes de empezar y junto a la raid mientras colocas. ¡Léela antes de elegir héroes!') },
+
+    { icon: 'guia', title: () => T('El plan del streamer'),
+      visual: () => `<div class="gd-stage">${canvasStage()}
+        <div class="gd-mmenu">${Object.keys(MARK_ROLES).map(c => `<span data-c="${c}"><i style="background:${MARK_ROLES[c].color}"></i>${MARK_ROLES[c].name}</span>`).join('')}
+          <span>🧽 ${T('Borrar')}</span></div></div>`,
+      scene: scenePlan,
+      body: () => B(`<p>${T('Si eres el streamer, <b>arrastra el ratón por la zona azul</b> para seleccionar casillas y elige en el menú qué va ahí: <b>tanque</b>, <b>cuerpo a cuerpo</b>, <b>apoyo</b> o <b>distancia</b>.')}</p>
+        <ul class="gd-vs"><li>${T('Tus viewers ven <b>brillar</b> las casillas del tipo de su personaje.')}</li>
+        <li>${T('<b>🎲 Al azar</b> (y los viewers de la campaña) colocan directamente en ellas.')}</li>
+        <li>${T('Un clic sin arrastrar sigue colocando tu unidad, como siempre.')}</li></ul>`),
+      tip: () => T('Con muchos viewers se gana casi igual sin plan; cuando vais justos, el plan marca la diferencia.') },
 
     { icon: 'cofre_bronce', title: () => T('Gana y abre cofres'),
       visual: () => `<div class="gd-stage gd-chests">${[

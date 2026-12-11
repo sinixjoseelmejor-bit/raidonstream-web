@@ -57,8 +57,9 @@ I18N.add({
   'Y si el streamer ve que ya podéis ganar, pulsa <b>⚔ ¡Empezar!</b> y la batalla arranca en ese momento.':
     ['And if the streamer sees you can already win, they press <b>⚔ Start!</b> and the battle begins right away.',
      'Et si le streamer voit que vous pouvez déjà gagner, il appuie sur <b>⚔ Lancer !</b> et la bataille commence tout de suite.'],
-  'Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti.':
-    ['Tanks in front, shooters behind. In a hurry? <b>🎲 Random</b> places it for you.', 'Les tanks devant, les tireurs derrière. Pressé ? <b>🎲 Au hasard</b> le place pour toi.'],
+  'Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti (en las casillas que marcó el streamer, si las hay).':
+    ['Tanks in front, shooters behind. In a hurry? <b>🎲 Random</b> places it for you (on the tiles the streamer marked, if any).',
+     'Les tanks devant, les tireurs derrière. Pressé ? <b>🎲 Au hasard</b> le place pour toi (sur les cases marquées par le streamer, s’il y en a).'],
 
   'Normal, épica y capitán': ['Normal, epic and captain', 'Normal, épique et capitaine'],
   'Normal': ['Normal', 'Normal'],
@@ -153,4 +154,28 @@ I18N.add({
   '¿Eres streamer? En un nivel de la campaña pulsa <b>📡 Crear código para viewers</b> y pásalo a tu chat.':
     ['Are you a streamer? In a campaign level press <b>📡 Create a code for viewers</b> and share it with your chat.', 'Tu es streamer ? Dans un niveau de campagne, appuie sur <b>📡 Créer un code pour les spectateurs</b> et donne-le à ton chat.'],
   '¡Ya lo sabes todo! Lo demás se aprende jugando.': ['That’s everything! The rest you learn by playing.', 'Tu sais tout ! Le reste s’apprend en jouant.'],
+  // ---------- formaciones enemigas y plan del streamer ----------
+  'Formaciones enemigas': ['Enemy formations', 'Formations ennemies'],
+  'sin orden: una línea equilibrada aguanta': ['no order: a balanced line holds', 'sans ordre : une ligne équilibrée tient'],
+  'tanques delante: daño contra blindados': ['tanks up front: anti-armor damage', 'tanks devant : dégâts contre les blindés'],
+  'dos alas: cubre los dos flancos': ['two wings: cover both flanks', 'deux ailes : couvre les deux flancs'],
+  'carga por un lado: refuerza ese lado': ['charges on one side: reinforce that side', 'charge d’un côté : renforce ce côté'],
+  'apiñados: daño en área': ['packed together: area damage', 'serrés : dégâts de zone'],
+  'punta de tanques: frénala y atácala por los lados': ['a spearhead of tanks: stop it and hit it from the sides', 'pointe de tanks : freine-la et attaque-la par les côtés'],
+  'Los enemigos no se colocan al azar: cada nivel tiene una <b>formación</b>, y cada formación trae más de sus tipos (un Muro trae tanques; una Guardia, sanadores).':
+    ['Enemies aren’t placed at random: each level has a <b>formation</b>, and each formation brings more of its own types (a Wall brings tanks; a Guard, healers).',
+     'Les ennemis ne sont pas placés au hasard : chaque niveau a une <b>formation</b>, et chaque formation amène davantage de ses types (un Mur amène des tanks ; une Garde, des soigneurs).'],
+  'La formación sale en el mapa de campaña antes de empezar y junto a la raid mientras colocas. ¡Léela antes de elegir héroes!':
+    ['The formation shows on the campaign map before you start and next to the raid while you place. Read it before choosing heroes!',
+     'La formation s’affiche sur la carte de campagne avant de commencer et à côté du raid pendant le placement. Lis-la avant de choisir tes héros !'],
+  'El plan del streamer': ['The streamer’s plan', 'Le plan du streamer'],
+  'Si eres el streamer, <b>arrastra el ratón por la zona azul</b> para seleccionar casillas y elige en el menú qué va ahí: <b>tanque</b>, <b>cuerpo a cuerpo</b>, <b>apoyo</b> o <b>distancia</b>.':
+    ['If you’re the streamer, <b>drag the mouse across the blue zone</b> to select tiles and pick what goes there in the menu: <b>tank</b>, <b>melee</b>, <b>support</b> or <b>ranged</b>.',
+     'Si tu es le streamer, <b>fais glisser la souris dans la zone bleue</b> pour sélectionner des cases et choisis dans le menu ce qui va là : <b>tank</b>, <b>mêlée</b>, <b>soutien</b> ou <b>distance</b>.'],
+  'Tus viewers ven <b>brillar</b> las casillas del tipo de su personaje.': ['Your viewers see the tiles for their character’s type <b>glow</b>.', 'Tes viewers voient <b>briller</b> les cases du type de leur personnage.'],
+  '<b>🎲 Al azar</b> (y los viewers de la campaña) colocan directamente en ellas.': ['<b>🎲 Random</b> (and the campaign viewers) place right on them.', '<b>🎲 Au hasard</b> (et les viewers de la campagne) placent directement dessus.'],
+  'Un clic sin arrastrar sigue colocando tu unidad, como siempre.': ['A click without dragging still places your unit, as always.', 'Un clic sans glisser place toujours ton unité, comme avant.'],
+  'Con muchos viewers se gana casi igual sin plan; cuando vais justos, el plan marca la diferencia.':
+    ['With lots of viewers you win almost as often without a plan; when it’s tight, the plan makes the difference.',
+     'Avec beaucoup de viewers on gagne presque autant sans plan ; quand c’est serré, le plan fait la différence.'],
 });
