@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.38 · 10/12/2026';
+const GAME_VERSION = '0.39 · 11/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -433,7 +433,7 @@ function raidClaim(r, win) {
   const units = {};
   mine.forEach(u => { units[u.type] = (units[u.type] || 0) + 1; });
   return { units, win: !!win, mvp: !!r.result && r.result.mvp === me, kind: r.campaign && r.campaign.kind, bonus: r.campaign && r.campaign.bonus,
-    record: !!(r.campaign && !r.guest && !r.remote) };
+    record: !!(r.campaign && !r.guest && !r.remote), solo: !r.remote };   // en este navegador siempre se juega solo
 }
 async function rewardFor(r, win) {
   const claim = raidClaim(r, win); if (!claim) return null;
@@ -460,8 +460,15 @@ function rewardView(out) {
 }
 /** Enseña la recompensa de una raid. `chestNow`: el cofre se abre enseguida (en la campaña, al volver al mapa). */
 function showRaidReward(captain, out, chestNow = true) {
+  const head = (out.win ? T`<b>🏆 Victoria</b> en la raid de ${esc(captain)}` : T`<b>💀 Derrota</b> en la raid de ${esc(captain)}`) + (out.mvp ? ' · ' + T('👑 ¡Fuiste el MVP!') : '');
+  if (out.soloCapped) {               // tope diario de batallas en solitario (ECON.soloPerDay)
+    toast(head + '<br>' + T`Sin recompensa: ya has cobrado las ${ECON.soloPerDay} batallas en solitario de hoy. Juega con viewers para seguir ganando.`, 'err');
+    if (S.screen === 'raid') renderRaidScreen();
+    return;
+  }
   const { lines, fly } = rewardView(out);
-  const t = toast((out.win ? T`<b>🏆 Victoria</b> en la raid de ${esc(captain)}` : T`<b>💀 Derrota</b> en la raid de ${esc(captain)}`) + (out.mvp ? ' · ' + T('👑 ¡Fuiste el MVP!') : '') +
+  if (out.soloLeft != null) lines.push(T`en solitario: quedan ${out.soloLeft}/${ECON.soloPerDay} hoy`);
+  const t = toast(head +
     `${lines.length ? '<br>' + lines.join(' · ') : ''}<br>${ico('cofre_' + out.chest, 20)} ${CHESTS[out.chest].name}`, out.win ? 'win' : '');
   flyRewards(t, fly);
   if (chestNow) setTimeout(openPendingChests, 2500);          // el cofre se abre después de ver el resultado

@@ -55,7 +55,8 @@ function renderCampaign() {
   }
   const best = Math.max(stats(P).bestAct || 1, st.act), m = actMult(st.act);
   $('campProgress').textContent = T`${st.done.length}/${c.layers.length} niveles superados · seed ${st.seed}` +
-    ' · ' + T`Récord: acto ${best}` + (m > 1 ? ' · ' + T`Enemigos +${Math.round((m - 1) * 100)} % vida y daño` : '');
+    ' · ' + T`Récord: acto ${best}` + (m > 1 ? ' · ' + T`Enemigos +${Math.round((m - 1) * 100)} % vida y daño` : '') +
+    ' · ' + T`Recompensas en solitario hoy: ${soloLeft(P)}/${ECON.soloPerDay}`;
   renderCampNode();
 }
 

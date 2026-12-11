@@ -22,6 +22,9 @@ const ECON = {
   cooldownMin: { Common: 8, Uncommon: 20, Rare: 45, Mythic: 90, Legendary: 180 },
   potionMax: 100,                     // máximo de pociones que se pueden tener
   cardsPerWin: 1,                     // cartas por cada unidad tuya en una raid ganada (1 pergamino)
+  // batallas en solitario (campaña sin sala, o sala donde nadie más con cuenta colocó unidades): solo las primeras
+  // soloPerDay de cada día (UTC) dan recompensa, para que no se puedan farmear cartas y cofres jugando solo
+  soloPerDay: 5,
   shop: [
     { id: 'key1',  name: T('1 llave'),     icon: 'llave', give: { keys: 1 },     cost: 25 },
     { id: 'key5',  name: T('5 llaves'),    icon: 'llaves_manojo', give: { keys: 5 },     cost: 110 },
@@ -88,6 +91,12 @@ function cardsTo(p, t, n) { p.chars[t] ||= { level: 1, cards: 0, spec: null }; p
 /** Pociones: como mucho ECON.potionMax; lo que sobra se pierde. Devuelve las que caben. */
 function potionsTo(p, n) { const k = Math.max(0, Math.min(n, ECON.potionMax - p.potions)); p.potions += k; return k; }
 const stats = p => (p.stats ||= { raids: 0, wins: 0, chests: 0 });
+const utcDay = (now = Date.now()) => Math.floor(now / 864e5);
+/** Batallas en solitario que aún dan recompensa hoy. */
+function soloLeft(p, now = Date.now()) {
+  const st = stats(p);
+  return Math.max(0, ECON.soloPerDay - (st.soloDay === utcDay(now) ? st.soloN || 0 : 0));
+}
 
 const ECONOMIA = {
   /** Desbloquear un personaje: cartas y monedas. */
@@ -180,10 +189,17 @@ const ECONOMIA = {
   /* Recompensa de una raid para un jugador que colocó unidades:
      · si gana, 1 carta por cada unidad suya (units: { tipo: nº }) y el extra del nivel (élite o jefe);
      · un cofre que queda en p.chests hasta que se abre: bronce al ganar (el MVP, plata o, en élites y jefes, oro)
-       o de consuelo al perder. */
-  raid(p, { units, win, mvp, kind, bonus, record }, rng = Math.random) {
+       o de consuelo al perder.
+     · solo: batalla en solitario; pasado ECON.soloPerDay en el día no da nada (out.soloCapped). */
+  raid(p, { units, win, mvp, kind, bonus, record, solo }, rng = Math.random, now = Date.now()) {
     const st = stats(p);
     st.raids++; if (win) st.wins++;
+    if (solo) {
+      if (!soloLeft(p, now)) return { ok: true, win: !!win, mvp: !!mvp, soloCapped: true, soloLeft: 0, cards: [], rare: [], coins: 0, potions: 0, potionsWant: 0, keys: 0, chest: null };
+      const d = utcDay(now);
+      if (st.soloDay !== d) { st.soloDay = d; st.soloN = 0; }
+      st.soloN++;
+    }
     const out = { win: !!win, mvp: !!mvp, cards: [], rare: [], coins: 0, potions: 0, potionsWant: 0, keys: 0,
       chest: raidChest(win, mvp, kind, bonus && bonus.chestUp) };
     if (win) {
@@ -202,6 +218,7 @@ const ECONOMIA = {
     }
     (p.chests ||= []).push(out.chest);
     if (p.chests.length > CHESTS_PENDING_MAX) p.chests.shift();
+    if (solo) out.soloLeft = soloLeft(p, now);
     return { ok: true, ...out };
   },
 };
