@@ -408,7 +408,7 @@ I18N.add({
   'Muro de escudos': ['Shield wall', 'Mur de boucliers'],
   'Tanques delante y sanadores tras ellos: rompe el muro con daño contra tanques y alcanza a los apoyos desde lejos.': ['Tanks up front and healers behind them: break the wall with anti-tank damage and reach the supports from afar.', 'Tanks devant et soigneurs derrière : brise le mur avec des dégâts anti-tank et atteins les soutiens de loin.'],
   'Tenaza': ['Pincer', 'Tenaille'],
-  'Dos grupos, uno a cada lado, y el centro vacío: cubre los dos flancos y no lo amontones todo en medio.': ['Two groups, one on each side, and an empty centre: cover both flanks and don’t pile everything in the middle.', 'Deux groupes, un de chaque côté, et le centre vide : couvre les deux flancs et n’entasse pas tout au milieu.'],
+  'Sus dos alas rodean tu zona por fuera para caer sobre tus tiradores. Carga con todo contra una de ellas: así solo luchas contra media formación.': ['Its two wings go around the outside of your zone to fall on your shooters. Charge everything at one of them: that way you only fight half the formation.', 'Ses deux ailes contournent ta zone par l’extérieur pour tomber sur tes tireurs. Charge tout contre l’une d’elles : tu ne combats ainsi que la moitié de la formation.'],
   'Ala fuerte': ['Strong wing', 'Aile forte'],
   'Casi todo el cuerpo a cuerpo carga {0}; los de distancia se quedan al otro lado, peor protegidos.': ['Almost all the melee charges {0}; the ranged ones stay on the other side, less protected.', 'Presque toute la mêlée charge {0} ; les tireurs restent de l’autre côté, moins protégés.'],
   'Guardia del jefe': ['Boss guard', 'Garde du chef'],

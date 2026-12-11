@@ -154,20 +154,7 @@ I18N.add({
   '¿Eres streamer? En un nivel de la campaña pulsa <b>📡 Crear código para viewers</b> y pásalo a tu chat.':
     ['Are you a streamer? In a campaign level press <b>📡 Create a code for viewers</b> and share it with your chat.', 'Tu es streamer ? Dans un niveau de campagne, appuie sur <b>📡 Créer un code pour les spectateurs</b> et donne-le à ton chat.'],
   '¡Ya lo sabes todo! Lo demás se aprende jugando.': ['That’s everything! The rest you learn by playing.', 'Tu sais tout ! Le reste s’apprend en jouant.'],
-  // ---------- formaciones enemigas y plan del streamer ----------
-  'Formaciones enemigas': ['Enemy formations', 'Formations ennemies'],
-  'sin orden: una línea equilibrada aguanta': ['no order: a balanced line holds', 'sans ordre : une ligne équilibrée tient'],
-  'tanques delante: daño contra blindados': ['tanks up front: anti-armor damage', 'tanks devant : dégâts contre les blindés'],
-  'dos alas: cubre los dos flancos': ['two wings: cover both flanks', 'deux ailes : couvre les deux flancs'],
-  'carga por un lado: refuerza ese lado': ['charges on one side: reinforce that side', 'charge d’un côté : renforce ce côté'],
-  'apiñados: daño en área': ['packed together: area damage', 'serrés : dégâts de zone'],
-  'punta de tanques: frénala y atácala por los lados': ['a spearhead of tanks: stop it and hit it from the sides', 'pointe de tanks : freine-la et attaque-la par les côtés'],
-  'Los enemigos no se colocan al azar: cada nivel tiene una <b>formación</b>, y cada formación trae más de sus tipos (un Muro trae tanques; una Guardia, sanadores).':
-    ['Enemies aren’t placed at random: each level has a <b>formation</b>, and each formation brings more of its own types (a Wall brings tanks; a Guard, healers).',
-     'Les ennemis ne sont pas placés au hasard : chaque niveau a une <b>formation</b>, et chaque formation amène davantage de ses types (un Mur amène des tanks ; une Garde, des soigneurs).'],
-  'La formación sale en el mapa de campaña antes de empezar y junto a la raid mientras colocas. ¡Léela antes de elegir héroes!':
-    ['The formation shows on the campaign map before you start and next to the raid while you place. Read it before choosing heroes!',
-     'La formation s’affiche sur la carte de campagne avant de commencer et à côté du raid pendant le placement. Lis-la avant de choisir tes héros !'],
+  // ---------- plan del streamer ----------
   'El plan del streamer': ['The streamer’s plan', 'Le plan du streamer'],
   'Si eres el streamer, <b>arrastra el ratón por la zona azul</b> para seleccionar casillas y elige en el menú qué va ahí: <b>tanque</b>, <b>cuerpo a cuerpo</b>, <b>apoyo</b> o <b>distancia</b>.':
     ['If you’re the streamer, <b>drag the mouse across the blue zone</b> to select tiles and pick what goes there in the menu: <b>tank</b>, <b>melee</b>, <b>support</b> or <b>ranged</b>.',

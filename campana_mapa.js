@@ -109,7 +109,7 @@ function nodeEnemies(node, act, rng, seed = 0) {
     for (const p of pool) { r -= p.weight; if (r <= 0) { e = p; break; } }
     out.push({ type: e.type, lvl, ...extra });
   }
-  tiltToFormation(out, node, pool);
+  tiltToFormation(out, node, pool, act);
   if (node.type === 'boss') {
     const list = actBosses(seed, act, node.boss);                       // nombre: el del jefe (ENEMY_DEFS), en el idioma de cada uno
     const k = list.length > 1 ? DUO_MUL : 1, mult = Math.round((extra.mult || 1) * k * 100) / 100;
@@ -134,9 +134,9 @@ const FORMATION_MIX = {
 };
 /** Cambia algunos enemigos por otros del rol que pide la formación (solo tipos que ya pueden salir en ese nivel).
  *  Usa su propio azar: el mapa de la campaña y el resto de niveles no cambian. */
-function tiltToFormation(out, node, pool) {
+function tiltToFormation(out, node, pool, act) {
   if (typeof enemyFormation !== 'function') return;
-  const mix = FORMATION_MIX[enemyFormation(node.mapSeed, { x: 1, y: 0 }).key];
+  const mix = FORMATION_MIX[enemyFormation(node.mapSeed, { x: 1, y: 0 }, nodeDifficulty(node.layer, act, node.type).lvl).key];
   if (!mix || !out.length) return;
   const rng = mulberry32(node.mapSeed * 41 + 5), role = t => ENEMY_DEFS[t].role;
   const want = Object.keys(mix);

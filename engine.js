@@ -343,8 +343,10 @@ const FORMATIONS = {
       support: [{ f: [0.4, 0.6], s: [-0.3, 0.3] }],
       ranged: [{ f: [0.6, 0.92], s: [-0.7, 0.7] }],
     }, boss: { s: 0, pair: 0.3 } },
-  tenaza: { name: T('Tenaza'), weight: 2,
-    tip: T('Dos grupos, uno a cada lado, y el centro vacío: cubre los dos flancos y no lo amontones todo en medio.'),
+  // Tenaza: en cuanto empieza la batalla, el cuerpo a cuerpo de las alas rodea la zona aliada por fuera y cae sobre
+  // los tiradores (updateFlank). Lo que funciona es cargar con todo contra un ala.
+  tenaza: { name: T('Tenaza'), weight: 2, flank: ['melee', 'armored', 'assassin'],
+    tip: T('Sus dos alas rodean tu zona por fuera para caer sobre tus tiradores. Carga con todo contra una de ellas: así solo luchas contra media formación.'),
     roles: {
       armored: [{ f: [0, 0.35], s: [-1, -0.5] }, { f: [0, 0.35], s: [0.5, 1] }],
       melee: [{ f: [0, 0.4], s: [-1, -0.5] }, { f: [0, 0.4], s: [0.5, 1] }],
@@ -389,6 +391,9 @@ const MARK_ROLES = {
   d: { name: T('Distancia'), color: '#ffd23a', roles: ['ranged'] },
 };
 const MAX_MARKS = 1500;
+const FLANK_STOP = 2.5;      // Tenaza: casillas a las que un tanque aliado frena a un flanqueador
+const FLANK_SPEED = 1.6;     // Tenaza: los flanqueadores cargan más rápido
+const FLANK_BLOCK = 'armored'; // Tenaza: solo este rol frena a los flanqueadores
 /** Código de marca que le toca a un tipo de unidad. */
 const markOf = type => { const role = unitDef(type).role; return Object.keys(MARK_ROLES).find(k => MARK_ROLES[k].roles.includes(role)); };
 /** Marcas válidas (también limpia lo que llegue de la red o de una partida guardada). */
@@ -406,7 +411,13 @@ function cleanMarks(m) {
 
 /** Formación de los enemigos para la seed de mapa `seed` y el sentido de ataque `dir`:
  *  { key, side (1 o -1: lado fuerte), name, tip } */
-function enemyFormation(seed, dir) {
+// Las formaciones son cosa de niveles altos: los principiantes juegan contra enemigos sueltos (Horda, sin aviso).
+// Nivel de enemigos < FORM_FROM: nunca. Entre FORM_FROM y FORM_ALL: la mitad de los niveles. Desde FORM_ALL: siempre.
+// En la campaña: acto 1 nunca, segunda mitad del acto 2 a veces, acto 3 en adelante siempre.
+const FORM_FROM = 12, FORM_ALL = 15;
+function enemyFormation(seed, dir, lvl = MAX_LEVEL) {
+  if (lvl < FORM_FROM || (lvl < FORM_ALL && mulberry32(seed * 53 + 3)() < 0.5))
+    return { key: 'horda', side: 1, none: true, name: FORMATIONS.horda.name, tip: FORMATIONS.horda.tip };
   const rng = mulberry32(seed * 29 + 11);               // azar aparte: no cambia el mapa ni los enemigos
   const keys = Object.keys(FORMATIONS), total = keys.reduce((a, k) => a + FORMATIONS[k].weight, 0);
   let r = rng() * total, key = keys[0];
@@ -546,7 +557,7 @@ class Raid {
       : [...Array.from({ length: 3 + d * 2 }, () => ({ type: pick(['guerrero', 'guerrero', 'caballero', 'arquero', 'lancero', 'ladron', 'bombardero']), lvl })),
          { type: 'guerrero', lvl, boss: true, name: 'Jefe' }];
     // formación (ver FORMATIONS): la misma para el mismo mapa
-    this.formation = enemyFormation(this.mapSeed, dir);
+    this.formation = enemyFormation(this.mapSeed, dir, lvl);
     const F = FORMATIONS[this.formation.key], side = this.formation.side;
     const depth = dir.x ? Z.w : Z.h, wide = dir.x ? Z.h : Z.w;
     // (f, s) de la formación → punto del mapa. f crece desde el borde que da a los aliados hacia el fondo.
@@ -594,7 +605,10 @@ class Raid {
           if (!this.map.blocked(x, y)) break;
         }
       }
-      this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss, mult: e.mult }));
+      const eu = this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss, mult: e.mult });
+      // Tenaza: el cuerpo a cuerpo de cada ala rodea por su borde (1 o -1: lado del mapa en que está)
+      if (F.flank && !e.boss && F.flank.includes(eu.role)) eu.flank = Math.sign(dir.x ? y - zc.y : x - zc.x) || 1;
+      this.units.push(eu);
     }
     // unidad del capitán (en campaña el capitán eres tú y colocas tus unidades)
     if (!this.campaign) this.addUnit({ owner: this.captain, type: this.captainType, level: clamp(d + 2, 1, MAX_LEVEL), captain: true });
@@ -942,7 +956,7 @@ class Raid {
     // los enemigos esperan en su campamento hasta que alguien se acerque (o pasen 6 s)
     if (u.team === 'enemy' && !u.aggro) {
       const close = this.units.some(o => !o.dead && o.team === 'ally' && dist(o, u) < 300 * SIZE);
-      if (close || BATTLE_TIME - this.timer > 6) u.aggro = true; else return;
+      if (close || u.flank || BATTLE_TIME - this.timer > 6) u.aggro = true; else return;   // las alas de la Tenaza salen ya
     }
     if (def.summon && this.updateSummon(u, def, dt)) return;
     if (def.raise && this.updateRaise(u, def)) return;
@@ -951,6 +965,7 @@ class Raid {
     const foes = this.units.filter(o => !o.dead && o.team !== u.team && !this.isHidden(o));
     if (def.blink && this.updateBlink(u, def, dt, foes)) return;
     if (!foes.length) { setState(u, 'idle'); return; }
+    if (u.flank && this.updateFlank(u, foes, dt)) return;
     if (!u.target || u.target.dead || u.target.team === u.team || Math.random() < 0.02) u.target = this.chooseTarget(u, foes);
     const t = u.target, dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy);
     const reach = u.range + ((t.boss ? 18 : 0) + (u.boss ? 10 : 0)) * SIZE;
@@ -1205,6 +1220,54 @@ class Raid {
   }
 
   // Movimiento con colisión contra el terreno (desliza por los bordes)
+  /**
+   * Tenaza: al empezar la batalla, el cuerpo a cuerpo de cada ala rodea la zona aliada por fuera, por su lado
+   * (flankPoint), y desde ahí cae sobre los de distancia y los apoyos. Solo lo frena un tanque aliado que se le cruce
+   * (a FLANK_STOP casillas); un tirador o un apoyo, solo si lo tiene pegado, y entonces se lo come. Los tanques en los
+   * bordes de la zona aliada la paran.
+   * Devuelve true si la unidad sigue flanqueando.
+   */
+  /** Punto de giro de la pinza: por fuera de la zona aliada, en el lado `side`, a la altura de su centro
+   *  (si ahí hay obstáculo o se sale del mapa, se acerca al borde de la zona). */
+  flankPoint(side) {
+    const A = this.map.allyZone, d = this.map.dir, ax = A.x + A.w / 2, ay = A.y + A.h / 2;
+    for (let out = 3; out >= -1; out--) {
+      const o = out * TILE;
+      const x = d.x ? ax : (side > 0 ? A.x + A.w + o : A.x - o), y = d.x ? (side > 0 ? A.y + A.h + o : A.y - o) : ay;
+      if (x > TILE && x < W - TILE && y > TILE && y < H - TILE && !this.map.blocked(x, y)) return { x, y };
+    }
+    return { x: ax, y: ay };
+  }
+  /** Punto de giro y campo de distancias hasta él para cada lado (se calcula una vez por raid: el mapa no cambia). */
+  flankRoute(side) {
+    const k = side > 0 ? 'p' : 'n', R = (this.flankR ||= {});
+    if (!R[k]) { const p = this.flankPoint(side); R[k] = { p, f: distanceField(this.map, [p]) }; }
+    return R[k];
+  }
+  updateFlank(u, foes, dt) {
+    const stop = (FLANK_STOP + u.range / TILE) * TILE, soft = o => o.role === 'ranged' || o.role === 'support';
+    const block = this.nearest(u, foes.filter(o => o.role === FLANK_BLOCK ? dist(u, o) <= stop : soft(o) && dist(u, o) <= u.range + TILE));
+    if (block) { u.flank = 0; u.target = block; return false; }                // interceptada: pelea normal
+    const R = this.flankRoute(u.flank), wx = R.p.x, wy = R.p.y;
+    u.flankPt = R.p;
+    if (Math.hypot(wx - u.x, wy - u.y) < 2 * TILE) {                            // ha rodeado: a por la retaguardia
+      const back = foes.filter(soft);
+      u.flank = 0; u.target = this.nearest(u, back.length ? back : foes); return false;
+    }
+    setState(u, 'walk');
+    let sp = u.speed * FLANK_SPEED * (u.slowUntil > this.time ? 1 - u.slowPct : 1);
+    if (this.map.cellAt(u.x, u.y) === C_SLOW) sp *= SLOW_FACTOR;
+    let goal = { x: wx, y: wy };
+    if (!lineClear(this.map, u, goal)) {                                        // obstáculos: su propio camino hasta el punto
+      const st = stepToward(this.map, R.f, u.x, u.y) || (this.fields[u.team] && stepToward(this.map, this.fields[u.team], u.x, u.y));
+      if (st) goal = st;
+    }
+    const gx = goal.x - u.x, gy = goal.y - u.y, gd = Math.hypot(gx, gy) || 1;
+    u.dir = faceDir(gx, gy);
+    this.moveUnit(u, gx / gd * sp * dt, gy / gd * sp * dt);
+    return true;
+  }
+
   moveUnit(u, mx, my) {
     if (!this.map.blocked(u.x + mx, u.y + my)) { u.x += mx; u.y += my; }
     else if (!this.map.blocked(u.x + mx, u.y)) u.x += mx;

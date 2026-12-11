@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.42 · 11/12/2026';
+const GAME_VERSION = '0.43 · 11/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -251,7 +251,7 @@ function renderRaidScreen() {
     : T`Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidad al entrar, ${every}`;
   // formación de los enemigos (para decidir dónde colocar)
   const fm = r.formation;
-  $('rsForm').innerHTML = fm ? `<b>🛡 ${T('Formación')}: ${esc(fm.name)}</b><br>${esc(fm.tip)}` : '';
+  $('rsForm').innerHTML = fm && !fm.none ? `<b>🛡 ${T('Formación')}: ${esc(fm.name)}</b><br>${esc(fm.tip)}` : '';
   $('rsCells').checked = S.showCells;
   if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
   const exempt = cdExempt(r);

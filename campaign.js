@@ -66,7 +66,7 @@ function renderCampNode() {
   if (!n) { $('campNode').innerHTML = ''; return; }
   S.campSel = n.id;
   const st = P.campaign, avail = availableNodes().includes(n.id), done = st.done.includes(n.id);
-  const map = generateMap(n.mapSeed), form = enemyFormation(n.mapSeed, map.dir);
+  const map = generateMap(n.mapSeed), form = enemyFormation(n.mapSeed, map.dir, n.diff.lvl);
   const counts = {};
   n.enemies.forEach(e => {
     // el cabecilla de los niveles normales se reconoce por su tipo (no por el nombre, que va traducido)
@@ -81,7 +81,7 @@ function renderCampNode() {
     <div class="muted small">🗺 ${map.biomeName} · seed ${map.seed}</div>
     <div class="muted small">${map.features.map(esc).join(' · ')}</div>
     <h4>${T`Enemigos (nv.${n.diff.lvl})`}</h4>
-    <div class="formation-box"><b>🛡 ${T('Formación')}: ${esc(form.name)}</b><br>${esc(form.tip)}</div>
+    ${form.none ? '' : `<div class="formation-box"><b>🛡 ${T('Formación')}: ${esc(form.name)}</b><br>${esc(form.tip)}</div>`}
     <ul class="enemy-list">${Object.entries(counts).map(([k, v]) => `<li>${portrait(v.type, 32)} ${v.n} × ${esc(k)}</li>`).join('')}</ul>
     <h4>${T('Recompensa')}</h4><div class="reward-box">${rewardText(n.reward)}</div>
     ${done ? `<div class="gold">${T('✔ Superado')}</div>`

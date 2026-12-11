@@ -169,9 +169,17 @@ function buildLayout(seed, forcedBiome, attempt, orient = 'E') {
     } else for (let cy = 0; cy < ROWS; cy++) for (let cxi = 0; cxi < COLS; cxi++) {
       const px = cxi * CELL + CELL / 2, py = cy * CELL + CELL / 2;
       const [t, o] = vert ? [px, py] : [py, px];
-      if (Math.abs(o - cx(t)) < w / 2 + 6 && !bridges.some(b => Math.abs(t - b.y) < b.h / 2 - 4)) cells[cy * COLS + cxi] = C_BLOCK;
+      // el puente siempre deja libre al menos su fila (o columna) de casillas: con solo la franja de ±(h/2-4) px podía no
+      // caer ningún centro de casilla dentro, y el puente se dibujaba pero no se podía cruzar
+      const onBridge = b => Math.abs(t - b.y) < b.h / 2 - 4 || Math.floor(t / CELL) === Math.floor(b.y / CELL);
+      if (Math.abs(o - cx(t)) < w / 2 + 6 && !bridges.some(onBridge)) cells[cy * COLS + cxi] = C_BLOCK;
     }
   }
+  // entradas de los puentes (2 casillas a cada lado del río): ahí no se ponen rocas, que tapaban el paso
+  const bridgeEnds = !m.river ? [] : m.bridges.map(b => {
+    const c = m.river.cx(b.y), half = m.river.w / 2 + 2 * CELL;
+    return vert ? { x: b.y - CELL, y: c - half, w: 2 * CELL, h: 2 * half } : { x: c - half, y: b.y - CELL, w: 2 * half, h: 2 * CELL };
+  });
   const occupied = [];                         // rectángulos ya usados por grandes accidentes
   const overlaps = (x, y, w, h, list, p = 10) => list.some(o => x < o.x + o.w + p && x + w + p > o.x && y < o.y + o.h + p && y + h + p > o.y);
   const nearRiver = (x, y, w, h) => m.river && (vert
@@ -207,6 +215,7 @@ function buildLayout(seed, forcedBiome, attempt, orient = 'E') {
     const x = bx - w / 2, y = by - h;
     if (touchesSafe(bx - w * 0.35, by - h * 0.3, w * 0.7, h * 0.3) || overlaps(x, y + h * 0.6, w, h * 0.4, occupied, 0)) continue;
     if (!footFree(cells, a, x, y, s)) continue;
+    if (overlaps(x, y + h * 0.6, w, h * 0.4, bridgeEnds, 0)) { i++; continue; }   // cuenta como puesta: el resto del mapa no cambia
     stamp(cells, a, x, y, s, C_BLOCK, 140, false, 0.72);
     m.solids.push({ img, x, y, s, base: by }); i++;
   }

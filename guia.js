@@ -230,45 +230,6 @@ const Guia = (() => {
     };
   }
 
-  /** Primera seed de mapa (desde `from`) con la formación `key`. */
-  function seedFor(key, from = 1) { let s = from; while (enemyFormation(s, { x: 1, y: 0 }).key !== key) s++; return s; }
-  // tropa de demostración: de todo un poco, para que se vea dónde va cada tipo en cada formación
-  const DEMO_FOE = ['barbaro', 'barbaro', 'barbaro', 'rata', 'rata', 'lancero_orco', 'esqueleto', 'esqueleto', 'golem_hielo',
-    'arquero_goblin', 'arquero_goblin', 'hostigador', 'bombardero_goblin', 'picaro', 'picaro', 'chaman', 'sacerdote_oseo', 'jabali', 'barbaro', 'arquero_goblin'];
-  const FORM_ORDER = ['muro', 'tenaza', 'ala', 'guardia', 'cuna', 'horda'];
-  const FORM_SHORT = {
-    horda: () => T('sin orden: una línea equilibrada aguanta'),
-    muro: () => T('tanques delante: daño contra blindados'),
-    tenaza: () => T('dos alas: cubre los dos flancos'),
-    ala: () => T('carga por un lado: refuerza ese lado'),
-    guardia: () => T('apiñados: daño en área'),
-    cuna: () => T('punta de tanques: frénala y atácala por los lados'),
-  };
-  /** Las seis formaciones, una tras otra, mirando el campamento enemigo. */
-  function sceneFormations(stage) {
-    const ctx = stage.querySelector('canvas').getContext('2d'), cap = stage.querySelector('.gd-cap');
-    const raids = FORM_ORDER.map((k, i) => {
-      const r = demoRaid(seedFor(k, 50 + i * 37), 'E', [...DEMO_FOE.map(type => ({ type, lvl: 4 })), { type: 'caudillo', lvl: 3, boss: true }]);
-      r.units.forEach(u => { u.spawnT = 99; });
-      const Z = r.map.enemyZone;
-      return { k, r, cam: { x: Z.x + Z.w / 2, y: Z.y + Z.h / 2, z: 1.65 } };
-    });
-    let t = 0;
-    return {
-      tick(dt) {
-        t += dt;
-        const SPAN = 3.6, i = Math.floor(t / SPAN) % raids.length, loc = t % SPAN, R = raids[i];
-        sim(R.r, dt);
-        drawCam(ctx, R.r, R.cam);
-        const cw = ctx.canvas.width, ch = ctx.canvas.height;
-        const fade = Math.max(clamp(1 - loc / 0.3, 0, 1), clamp((loc - (SPAN - 0.3)) / 0.3, 0, 1));
-        if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, cw, ch); }
-        const txt = `🛡 ${FORMATIONS[R.k].name} — ${FORM_SHORT[R.k]()}`;
-        if (cap.textContent !== txt) cap.textContent = txt;
-      },
-    };
-  }
-
   /** El plan del streamer: arrastra por la zona azul, elige el tipo en el menú y los viewers caen en sus casillas. */
   function scenePlan(stage) {
     const ctx = stage.querySelector('canvas').getContext('2d'), menu = stage.querySelector('.gd-mmenu');
@@ -503,13 +464,6 @@ const Guia = (() => {
         <li>${T('El <b>agua</b> ralentiza a la mitad y el <b>suelo ardiente</b> quema.')}</li>
         <li>${T('Las <b>flechas</b> pasan por encima de todo.')}</li></ul>`),
       tip: () => T('En <b>Mapas</b> puedes probar seeds y ver la lógica de cualquier mapa.') },
-
-    { icon: 'nodo_elite', title: () => T('Formaciones enemigas'),
-      visual: () => `<div class="gd-stage">${canvasStage()}<div class="gd-cap"></div></div>`,
-      scene: sceneFormations,
-      body: () => B(`<p>${T('Los enemigos no se colocan al azar: cada nivel tiene una <b>formación</b>, y cada formación trae más de sus tipos (un Muro trae tanques; una Guardia, sanadores).')}</p>
-        <ul class="gd-vs">${FORM_ORDER.map(k => `<li><b>${FORMATIONS[k].name}</b>: ${FORM_SHORT[k]()}.</li>`).join('')}</ul>`),
-      tip: () => T('La formación sale en el mapa de campaña antes de empezar y junto a la raid mientras colocas. ¡Léela antes de elegir héroes!') },
 
     { icon: 'guia', title: () => T('El plan del streamer'),
       visual: () => `<div class="gd-stage">${canvasStage()}
