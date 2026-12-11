@@ -1089,3 +1089,19 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .gd-note b { color: #f3c45a; } .gd-note p { margin: 2px 0; font-size: 15px; }
 .gd-stage.short { max-height: 33vh; }
 .gd-stage.short + .gd-text .gd-steps li { margin: 3px 0; }
+/* téléphone: pied compact, visuels sans hauteur fixe quand ce sont des grilles */
+@media (max-width: 520px) {
+  .gd-box { width: 100vw; height: 100dvh; border-width: 10px; }
+  .gd-head h2 { font-size: 20px; }
+  .gd-page h3 { font-size: 21px; padding-right: 40px; }
+  .gd-foot { gap: 6px; }
+  .gd-foot .btn { min-width: 0; padding: 0 4px; font-size: 13px; white-space: nowrap; }
+  .gd-dots { gap: 4px; flex-wrap: nowrap; }
+  .gd-dots i { width: 8px; height: 8px; }
+  .gd-roles, .gd-online, .gd-chests { aspect-ratio: auto; max-height: none; }
+  .gd-chests { flex-wrap: wrap; gap: 8px; }
+  .gd-chest { width: 30%; }
+  .gd-flow { flex-direction: column; }
+  .gd-flow i { transform: rotate(90deg); animation: none; }
+  .gd-text { font-size: 15px; }
+}
