@@ -16,6 +16,10 @@ I18N.add({
   '🎲 Al azar': ['🎲 Random', '🎲 Au hasard'],
   '⚔ ¡Empezar!': ['⚔ Start!', '⚔ Lancer !'],
   'Terreno': ['Terrain', 'Terrain'],
+  'Inicio automático': ['Auto start', 'Start auto'],
+  'Activado: la batalla empieza sola al acabar la preparación. Desactivado: espera a que pulses ¡Empezar! y los viewers ya no pueden colocar unidades después de la preparación.':
+    ['On: the battle starts on its own when preparation ends. Off: it waits for you to press Start! and viewers can no longer place units after preparation.',
+     'Activé : la bataille démarre seule à la fin de la préparation. Désactivé : elle attend que tu appuies sur Lancer ! et les spectateurs ne peuvent plus placer d’unités après la préparation.'],
   '🚪 Salir': ['🚪 Leave', '🚪 Quitter'],
   '🗺 Volver al mapa': ['🗺 Back to map', '🗺 Retour à la carte'],
   'Tu unidad': ['Your unit', 'Ton unité'],
@@ -28,7 +32,6 @@ I18N.add({
   'Llaves, pociones y espacios': ['Keys, potions and slots', 'Clés, potions et emplacements'],
   'Monedas de oro y llaves': ['Gold coins and keys', 'Pièces d’or et clés'],
   'Comprar': ['Buy', 'Acheter'],
-  'Borrar progreso': ['Delete progress', 'Effacer la progression'],
   'Nueva campaña': ['New campaign', 'Nouvelle campagne'],
   'Elige el siguiente nivel siguiendo los caminos. Cada camino da recompensas distintas, pero todos llevan a los jefes.': ['Pick the next level by following the paths. Each path gives different rewards, but they all lead to the bosses.', 'Choisis le niveau suivant en suivant les chemins. Chaque chemin donne des récompenses différentes, mais tous mènent aux boss.'],
   '⚔ Raid · 💀 Élite · 👑 Jefe': ['⚔ Raid · 💀 Elite · 👑 Boss', '⚔ Raid · 💀 Élite · 👑 Boss'],

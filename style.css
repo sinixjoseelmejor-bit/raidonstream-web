@@ -693,6 +693,14 @@ input, select { background: none; border-radius: 0; border: 6px solid; padding: 
 .rs-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .rs-actions .check { grid-column: 1 / -1; font-size: 12px; }
 .rs-actions .check.plain { grid-column: auto; }
+.rs-actions .check.toggle { grid-column: 1 / -1; }
+/* interruptor deslizante (Inicio automático) */
+.check.toggle input { appearance: none; -webkit-appearance: none; width: 30px; height: 16px; margin: 0; border-radius: 8px; background: #3a3f4b;
+  position: relative; cursor: pointer; flex-shrink: 0; transition: background .15s; box-shadow: inset 0 0 0 1px #0006; }
+.check.toggle input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: #c9c4b6; transition: left .15s, background .15s; }
+.check.toggle input:checked { background: #3fae5a; }
+.check.toggle input:checked::after { left: 16px; background: #fff; }
 .rs-actions .btn { font-size: 12px; padding: 6px 8px; line-height: 1.2; }
 #rsPick { flex: 1 1 0; min-height: 90px; overflow-y: auto; overflow-x: hidden; align-content: start; padding: 2px 4px 2px 0; }
 .rs-actions .btn, .raidside .share-open { white-space: normal; }

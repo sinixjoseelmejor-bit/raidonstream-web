@@ -410,7 +410,7 @@ const Guia = (() => {
         </div></div>`,
       scene: st => ({ tick() { animatePortraits(); } }),
       body: () => B(`<ol class="gd-steps">
-        <li><b>${T('Tu lado')}</b> — ${T('tus personajes y los botones: <b>Épica</b>, <b>🎲 Al azar</b>, <b>⚔ ¡Empezar!</b> (si eres el streamer) y <b>Terreno</b>.')}</li>
+        <li><b>${T('Tu lado')}</b> — ${T('tus personajes y los botones: <b>Épica</b>, <b>🎲 Al azar</b>, <b>⚔ ¡Empezar!</b> e <b>Inicio automático</b> (si eres el streamer) y <b>Terreno</b>.')}</li>
         <li><b>${T('El tablero')}</b> — ${T('la <b>zona azul</b> es tuya; el campamento enemigo está al otro lado.')}</li>
         <li><b>${T('El chat')}</b> — ${T('habla con el resto de la raid (se oculta en ventanas pequeñas).')}</li>
         <li><b>${T('Pestañas')}</b> — ${T('puedes estar en <b>3 raids a la vez</b> (hasta 5 con espacios de la tienda).')}</li></ol>`),
@@ -425,8 +425,8 @@ const Guia = (() => {
         <li>${T('Haz clic y cae al campo de batalla.')}</li></ol>
         <p>${T('Al entrar colocas <b>1 unidad</b> y ganas <b>1 más cada 5 minutos</b>; se acumulan y puedes repetir personaje.')}</p>
         <div class="gd-note">${ico('stat_velocidad', 32)}<div><b>${T('No hace falta esperar 30 minutos')}</b>
-          <p>${T('La preparación dura <b>como mucho</b> 30 minutos y luego la batalla empieza sola. Mientras tanto puedes hacer otra cosa: jugar otras raids, subir personajes o abrir cofres; la raid sigue su cuenta. Y si eres el streamer, aprovecha para charlar con tus viewers mientras van llegando.')}</p>
-          <p>${T('Y si el streamer ve que ya podéis ganar, pulsa <b>⚔ ¡Empezar!</b> y la batalla arranca en ese momento.')}</p></div></div>`),
+          <p>${T('La preparación dura 30 minutos: es el tiempo para colocar unidades. Mientras tanto puedes hacer otra cosa: jugar otras raids, subir personajes o abrir cofres; la raid sigue su cuenta. Y si eres el streamer, aprovecha para charlar con tus viewers mientras van llegando.')}</p>
+          <p>${T('El streamer pulsa <b>⚔ ¡Empezar!</b> cuando quiera, también antes. Si se acaban los 30 minutos, <b>ya no se pueden colocar unidades</b> y la batalla espera a que el streamer la lance (o empieza sola si activó <b>Inicio automático</b>).')}</p></div></div>`),
       tip: () => T('Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti (en las casillas que marcó el streamer, si las hay).') },
 
     { icon: 'pocion', title: () => T('Normal, épica y capitán'),
@@ -527,7 +527,9 @@ const Guia = (() => {
       scene: sceneOnline,
       body: () => B(`<ul class="gd-vs"><li>${T('Conecta tu cuenta de <b>Twitch</b> en el menú, o juega con un nombre de invitado.')}</li>
         <li>${T('Entra con <b>Unirse a la raid</b> y el código o el enlace que da el streamer, o elige una en <b>Raids online</b>.')}</li>
-        <li>${T('¿Eres streamer? En un nivel de la campaña pulsa <b>📡 Crear código para viewers</b> y pásalo a tu chat.')}</li></ul>`),
+        <li>${T('¿Eres streamer? En un nivel de la campaña pulsa <b>📡 Crear código para viewers</b> y pásalo a tu chat.')}</li>
+        <li>${T('Al acabar la preparación tus viewers ya no pueden colocar unidades y la batalla te espera. Activa <b>Inicio automático</b> si prefieres que empiece sola.')}</li>
+        <li>${T('¿Se recargó la página o se cerró la pestaña? Al volver recuperas el control de tu raid (o pulsa <b>Recuperar tu raid</b> en <b>Raids online</b>).')}</li></ul>`),
       tip: () => T('¡Ya lo sabes todo! Lo demás se aprende jugando.'),
       cta: true },
   ];

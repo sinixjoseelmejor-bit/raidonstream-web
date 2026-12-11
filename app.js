@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.43 · 11/12/2026';
+const GAME_VERSION = '0.44 · 11/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -262,6 +262,7 @@ function renderRaidScreen() {
       ${!exempt && cooldownLeft(P, t) ? `<i class="cd" data-cd="${t}" title="${T('Se está recuperando: podrás volver a colocarlo cuando acabe')}">${fmtTime(cooldownLeft(P, t) / 1000)}</i>` : ''}
       <b style="color:${RARITY[TYPES[t].rarity].color}">${TYPES[t].name}</b><span>${T`nv.${P.chars[t].level}`}${P.chars[t].spec ? ' · ' + SPECS[t][P.chars[t].spec].name : ''}</span></div>`).join('');
   $('rsEpic').checked = S.epic;
+  $('rsAutoStart').checked = !!r.autoStart;
   const epics = r.roster.filter(u => u.owner === myName(r) && u.epic).length;
   $('rsEpicLabel').textContent = T`Épica (${ECON.epicCost} 🧪 · tienes ${P.potions} · ${epics}/${EPIC_PER_RAID} en esta raid)`;
   mpRenderShare(); renderChat();
@@ -298,7 +299,9 @@ function tickRaidSide() {
     if (r.phase === 'prep') msg = (!campCaptainPlaced(r)
       ? T('Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.')
       : T`★ Capitán colocado. ${quotaText(r, me)} Ganas 1 unidad más cada ${VIEWER_EVERY / 60} min (<b>épicas</b> si pagas pociones).`) +
-      `<br><span class="muted">${T`Lanza la batalla cuando quieras; si no, empieza sola en ${fmtTime(r.timer)}.`}</span>` +
+      `<br><span class="muted">${r.prepOver ? T('⏸ <b>Preparación terminada</b>: los viewers ya no pueden colocar unidades. Pulsa <b>⚔ ¡Empezar!</b> cuando quieras.')
+        : r.autoStart ? T`Lanza la batalla cuando quieras; si no, empieza sola en ${fmtTime(r.timer)}.`
+        : T`Lanza la batalla cuando quieras. Inicio automático desactivado: la preparación acaba en ${fmtTime(r.timer)} y después los viewers ya no podrán colocar unidades.`}</span>` +
       `<br><span class="muted">${T('🗺 Arrastra el ratón por la zona azul para marcar casillas (tanque, cuerpo a cuerpo, apoyo o distancia) para tus viewers.')}</span>`;
     else if (r.phase === 'battle') msg = T`⚔ Tus unidades vivas: ${placed.filter(u => !u.dead).length}/${placed.length}`;
     else msg = r.result.win ? T('🏆 ¡Nivel superado! Vuelve al mapa para elegir el siguiente.') : T('💀 Derrota. Vuelve al mapa para reintentarlo.');
@@ -320,7 +323,8 @@ function tickRaidSide() {
     const mine = isUnlocked(S.pick) && markOf(S.pick);
     if (mine && Object.values(r.marks || {}).includes(mine))
       msg += `<br>🗺 ${T`El streamer ha marcado dónde va cada tipo: las casillas de <b style="color:${MARK_ROLES[mine].color}">${MARK_ROLES[mine].name}</b> brillan. Colócalo ahí o pulsa «Al azar».`}`;
-    msg += r.guest ? `<br><span class="muted">${T`${esc(r.captain)} empezará la batalla cuando quiera (como tarde en ${fmtTime(r.timer)}).`}</span>`
+    msg += r.guest ? `<br><span class="muted">${!r.autoStart ? T`${esc(r.captain)} empezará la batalla cuando quiera. La preparación acaba en ${fmtTime(r.timer)}: después ya no se pueden colocar unidades.`
+        : T`${esc(r.captain)} empezará la batalla cuando quiera (como tarde en ${fmtTime(r.timer)}).`}</span>`
       : r.prepElapsed < LAUNCH_MIN
       ? `<br><span class="muted">${T`El streamer podrá lanzar la raid dentro de ${fmtTime(LAUNCH_MIN - r.prepElapsed)}; si no, empieza sola en ${fmtTime(r.timer)}.`}</span>`
       : `<br><span class="muted">${T`El streamer puede lanzar la raid en cualquier momento (como tarde en ${fmtTime(r.timer)}).`}</span>`;
@@ -332,6 +336,7 @@ function tickRaidSide() {
       : T`⚔ Tus unidades vivas: ${alive.length}/${all.length} · ${fmt(all.reduce((a, u) => a + u.dmg, 0))} de daño`;
   }
   else msg = (r.result.win ? T('🏆 ¡Victoria!') : T('💀 Derrota.')) + ' ' + (r.guest ? T`Espera a que ${esc(r.captain)} empiece la siguiente raid.` : T`Siguiente raid en ${fmtTime(r.timer)}.`);
+  if (r.prepOver) msg = T`⏸ <b>La preparación ha terminado</b>: ya no se pueden colocar unidades. ${esc(r.captain)} lanzará la batalla enseguida.`;
   if (r.waiting) msg = T`⏳ ${esc(r.captain)} está eligiendo el siguiente nivel. No cierres esta página: entrarás solo.`;
   $('rsStatus').innerHTML = msg;
   $('rsPlayers').textContent = `${r.playerCount}/${r.maxPlayers + 1}`;
@@ -358,6 +363,15 @@ $('rsBack').onclick = () => {
   leaveCampaignRaid();
   if (r.phase !== 'result') toast(T('💾 Raid guardada. Puedes continuarla desde el mapa cuando quieras.'));
 };
+$('rsAutoStart').addEventListener('change', e => {
+  P.autoStart = e.target.checked; persist();          // se recuerda para las siguientes raids
+  const r = curRaid();
+  if (r && r.campaign && !r.guest) {
+    r.autoStart = P.autoStart;
+    if (r.remote) mpSend({ t: 'auto', on: P.autoStart });   // la raid se juega en el servidor
+  }
+  tickRaidSide();
+});
 $('rsCells').addEventListener('change', e => { S.showCells = e.target.checked; });
 $('rsAuto').onclick = () => placeMine(null, null);
 
@@ -892,11 +906,6 @@ $('shopList').addEventListener('click', e => {
   }
   if (s) { S.pack = s.dataset.pack; go('pago'); }          // espacio de raid: página de pago (pagos.js)
 });
-$('resetBtn').onclick = () => {
-  if (!confirm(T('¿Borrar todo tu progreso (monedas, llaves, pociones y niveles)?'))) return;
-  if (typeof cloudOn === 'function' && cloudOn()) { cloudReset().then(() => go('menu')); return; }
-  P = newProfile(); persist(); go('menu');
-};
 
 // ---------- Generador de mapas ----------
 const MG = { map: null, cells: false };

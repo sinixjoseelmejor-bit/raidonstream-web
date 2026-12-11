@@ -480,6 +480,7 @@ class Raid {
     // Raid de campaña: mapa y enemigos fijos, no se repite, el jugador es el capitán
     this.campaign = o.campaign || null;          // { node, mapSeed, enemies: [{ type, lvl, boss }], npc: [min, max] }
     this.round = 0;
+    this.autoStart = false;                      // campaña: al acabar la preparación espera al streamer (salvo «Inicio automático»)
     this.onEnd = null; this.onLog = null;
     this.startPrep();
   }
@@ -488,6 +489,8 @@ class Raid {
   get playerCount() { return new Set(this.roster.map(u => u.owner)).size; }
   get viewerCount() { return new Set(this.roster.filter(u => !u.captain && !this.isStreamer(u.owner)).map(u => u.owner)).size; }
   get prepElapsed() { return this.prepTotal - this.timer; }
+  /** Preparación acabada sin «Start auto»: la batalla espera al streamer y los viewers ya no colocan unidades. */
+  get prepOver() { return this.phase === 'prep' && !!this.campaign && !this.autoStart && this.timer <= 0; }
   get canLaunch() { return this.phase === 'prep' && (this.campaign || this.prepElapsed >= LAUNCH_MIN); }
 
   // ---------- Cupo de unidades (sin contar el Capitán) ----------
@@ -516,6 +519,7 @@ class Raid {
   /** ¿Puede `owner` colocar otra unidad ahora mismo? (el Capitán del streamer no cuenta) */
   canPlaceMore(owner) {
     if (this.phase !== 'prep') return false;
+    if (this.prepOver && !this.isStreamer(owner)) return false;
     if (this.isStreamer(owner) && !this.roster.some(u => u.owner === owner && u.captain)) return true;
     const n = this.unitsOf(owner);
     return n < this.unitQuota(owner) && (n > 0 || this.isStreamer(owner) || this.viewerCount < this.maxPlayers);
@@ -622,7 +626,7 @@ class Raid {
     const ref = u => (u ? u.id : null);
     const keep = new Set(this.roster);
     return {
-      v: 1, phase: this.phase, timer: this.timer, prepTotal: this.prepTotal, time: this.time, round: this.round,
+      v: 1, phase: this.phase, timer: this.timer, prepTotal: this.prepTotal, time: this.time, round: this.round, autoStart: this.autoStart,
       difficulty: this.difficulty, firstAt: this.firstAt, joinAt: this.joinAt, npcQueue: this.npcQueue || [],
       units: this.units.filter(u => !u.dead || keep.has(u)).map(u => ({ ...u, target: ref(u.target), summoner: ref(u.summoner),
         burnFrom: ref(u.burnFrom), spec: u.specKey || null, state: u.dead ? 'idle' : u.state === 'attack' ? 'idle' : u.state })),
@@ -644,6 +648,7 @@ class Raid {
     Object.assign(this, { phase: st.phase, timer: st.timer, prepTotal: st.prepTotal, time: st.time, round: st.round,
       difficulty: st.difficulty, firstAt: st.firstAt || {}, joinAt: st.joinAt || {},
       npcQueue: (st.npcQueue || []).map(q => (typeof q === 'number' ? { t: q, name: null } : q)) });
+    if (typeof st.autoStart === 'boolean') this.autoStart = st.autoStart;
     this.units = st.units;
     this.roster = st.roster.map(get).filter(Boolean);
     this.projectiles = st.projectiles.map(p => ({ ...p, target: get(p.target), from: get(p.from) })).filter(p => p.target && p.from);
@@ -664,7 +669,7 @@ class Raid {
     const fresh = list => full ? list.filter(x => x.t < 0.3) : list.filter(x => !x._s);
     const mark = list => { if (!full) list.forEach(x => { x._s = 1; }); return list; };
     return {
-      t: 'snap', ph: this.phase, tm: r1(this.timer), pt: this.prepTotal, fa: this.firstAt, ja: this.joinAt, res: this.result, sh: r2(this.shake),
+      t: 'snap', ph: this.phase, tm: r1(this.timer), pt: this.prepTotal, as: this.autoStart ? 1 : 0, fa: this.firstAt, ja: this.joinAt, res: this.result, sh: r2(this.shake),
       u: this.units.map(u => [u.id, u.type, u.team === 'ally' ? 1 : 0, r1(u.x), r1(u.y), r1(u.hp), r1(u.maxHp), u.state, u.dir,
         u.dead ? 1 : 0, u.owner || '', u.lvl, (u.epic ? 1 : 0) | (u.captain ? 2 : 0) | (u.boss ? 4 : 0) | (roster.has(u) ? 8 : 0),
         r2(u.animT), Math.round(u.dmg + u.healed)]),
@@ -719,6 +724,7 @@ class Raid {
   /** Añade una unidad aliada. Devuelve un mensaje de error o null. */
   addUnit({ owner, type, level, x, y, epic = false, spec = null, captain = false, player = false }) {
     if (this.phase !== 'prep') return T('Solo puedes colocar unidades durante la preparación.');
+    if (this.prepOver && !this.isStreamer(owner)) return T('La preparación ha terminado: espera a que el streamer lance la batalla.');
     // Stats: normales por defecto; épicas solo si el viewer paga pociones; Capitán solo para la única unidad del streamer.
     if (captain) {                      // el streamer coloca una sola unidad Capitán (nunca épica)
       if (this.roster.some(u => u.owner === owner && u.captain)) return T('Ya colocaste a tu Capitán.');
@@ -836,7 +842,7 @@ class Raid {
         this.updateNpcViewers();
         if (this.prepElapsed >= this.launchAt) this.startBattle();   // el streamer lanza la raid
       }
-      if (this.phase === 'prep' && this.timer <= 0) this.startBattle();
+      if (this.phase === 'prep' && this.timer <= 0) { if (this.autoStart || !this.campaign) this.startBattle(); else this.timer = 0; }
     } else if (this.phase === 'result') {
       if (this.timer <= 0) { if (this.campaign) this.timer = 0; else this.startPrep(); }
     }
@@ -1569,13 +1575,13 @@ class Raid {
     ctx.fillStyle = this.phase === 'battle' ? '#ff7a5a' : '#f3c45a';
     fitText(ctx, `${this.campaign ? this.campaign.title : T`Raid de ${this.captain}`} · ${phaseTxt}`, W / 2 - 40, info ? 36 : 39, 380, 'bold', 20);
     const t = Math.max(0, Math.ceil(this.timer));
-    const urgent = t <= 10 && this.phase !== 'result';
+    const urgent = t <= 10 && this.phase !== 'result' && !this.prepOver;
     ctx.fillStyle = urgent ? '#ff5a5a' : '#fff';
     const tx = W / 2 + 200, ty = info ? 36 : 39;
     ctx.font = 'bold 20px PixelRaid, Segoe UI, sans-serif';
     ctx.save(); ctx.translate(tx, ty - 7);
     if (urgent) { const z = 1 + 0.35 * Math.max(0, 1 - (Math.ceil(this.timer) - this.timer) * 3); ctx.scale(z, z); }
-    ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 0, 7); ctx.restore();
+    ctx.fillText(this.prepOver ? '--:--' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 0, 7); ctx.restore();
     if (info) {
       const el = this.prepElapsed, early = el < LAUNCH_MIN;
       ctx.font = '12px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = early ? '#c9c2b0' : '#ffcf6a';

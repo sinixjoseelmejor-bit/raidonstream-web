@@ -14,7 +14,21 @@ const MP_SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
 const MP_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // sin 0/O ni 1/I: no se confunden al leerlos en el directo
 const MP_PREP = PREP_TIME;                                 // preparación de una raid con viewers (como mucho 30 min)
 const MP_PENDING = 'ros_raid_pendiente';
-const MP = { role: null, ws: null, code: null, online: false, me: null, placing: false, nViewers: 0, create: null };
+const MP_HOST_KEY = 'ros_sala_host';                       // código de la sala que abrió este navegador (para recuperarla)
+const MP_HOST_TTL = 12 * 3600e3;
+const MP = { role: null, ws: null, code: null, online: false, me: null, placing: false, nViewers: 0, create: null, drop: false };
+
+/** Código de la sala de la que este navegador es el streamer (aunque se haya recargado la página). */
+function mpHostSaved() {
+  try {
+    const s = JSON.parse(localStorage.getItem(MP_HOST_KEY));
+    if (s && s.code && Date.now() - s.t < MP_HOST_TTL) return s.code;
+  } catch { }
+  localStorage.removeItem(MP_HOST_KEY);
+  return null;
+}
+const mpHostRemember = code => localStorage.setItem(MP_HOST_KEY, JSON.stringify({ code, t: Date.now() }));
+const mpHostForget = () => localStorage.removeItem(MP_HOST_KEY);
 
 const mpBase = () => location.origin + location.pathname.replace(/index\.html$/, '');
 const mpLink = code => mpBase() + '?raid=' + code;
@@ -35,7 +49,7 @@ const mpTitle = t => { const m = /^Nivel (\d+) · (.+)$/.exec(t || ''); return m
 function mpClose() {
   const ws = MP.ws;
   chatClear();
-  Object.assign(MP, { role: null, ws: null, code: null, online: false, placing: false, nViewers: 0, create: null });
+  Object.assign(MP, { role: null, ws: null, code: null, online: false, placing: false, nViewers: 0, create: null, drop: false });
   if (ws) { ws.onclose = null; try { ws.close(1000); } catch { } }
 }
 
@@ -48,7 +62,7 @@ function mpMirror(r, guest) {
 
 Raid.prototype.applySnap = function (s, first = false) {
   const prev = this.phase;
-  Object.assign(this, { phase: s.ph, timer: s.tm, prepTotal: s.pt, firstAt: s.fa || {}, joinAt: s.ja || {} });
+  Object.assign(this, { phase: s.ph, timer: s.tm, prepTotal: s.pt, firstAt: s.fa || {}, joinAt: s.ja || {}, autoStart: s.as === 1 });
   this.shake = Math.max(this.shake, s.sh || 0);
   const byId = this._byId || (this._byId = new Map());
   const seen = new Set();
@@ -164,8 +178,9 @@ function mpToServer(r) {
   MP.create = { t: 'create',
     raid: { title: c.titleEs || c.title, act: c.act, node: c.node, camp: P.campaign && P.campaign.seed,   // camp: el servidor regenera el mapa y comprueba el nivel
       kind: c.kind, bonus: c.bonus, difficulty: r.difficulty, seed: r.mapSeed,
-      enemies: c.enemies, prep: MP_PREP, left, marks: r.marks },
+      enemies: c.enemies, prep: MP_PREP, left, marks: r.marks, auto: r.autoStart },
     map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units, ...(state ? { state } : {}) };
+  MP.drop = false;                                          // el nivel nuevo sustituye al que se quitaba
   mpMirror(r, false);
   r.srvState = state;
   if (!state) { r.timer = left; r.prepTotal = MP_PREP; }
@@ -177,6 +192,7 @@ function mpToServer(r) {
 function mpHostConnect(code) {
   const ws = mpSocket(code, { rol: 'host', n: P.name, ...(P.twitch && P.twitch.avatar ? { a: P.twitch.avatar } : {}) });
   Object.assign(MP, { role: 'host', ws, code, online: false, me: P.name });
+  mpHostRemember(code);
   ws.onmessage = e => { try { mpHostMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onclose = () => {
     if (MP.ws !== ws) return;
@@ -186,8 +202,47 @@ function mpHostConnect(code) {
   mpRenderShare();
 }
 
+/** Quita la raid del servidor (vuelta al mapa). Si ahora no hay conexión, se manda al reconectar. */
+function mpDrop() {
+  MP.drop = true;          // hasta que el servidor conteste «wait»
+  mpSend({ t: 'drop' });
+}
+
+/** Vuelve a ser el streamer de la sala `code` (después de recargar la página, por ejemplo). */
+function mpReclaim(code) {
+  if (MP.role === 'viewer') mpLeave(true);
+  if (MP.role === 'host' && MP.code !== code) { toast(T('Estás compartiendo tu raid: ciérrala antes de unirte a otra.'), 'err'); return; }
+  MP.drop = false;
+  if (MP.ws) { MP.ws.onclose = MP.ws.onmessage = null; try { MP.ws.close(1000); } catch { } }
+  mpHostConnect(code);     // el servidor manda la raid que tenga en marcha y mpAdopt la recupera
+}
+
+/** El servidor juega una raid de esta sala que este navegador ya no tiene: si es de la campaña actual se recupera;
+ *  si es de una campaña que ya no existe (se empezó otra), se para. */
+function mpAdopt(m) {
+  const st = P.campaign, c = st && st.act === m.act ? ensureCampaign() : null, n = c && c.byId[m.node];
+  const local = campRaid();          // el mismo nivel continuado aquí sin la sala: manda la copia del servidor, que va por delante
+  if (local && !local.remote && n && local.campaign.node === n.id) S.raids = S.raids.filter(x => x !== local);
+  if (!n || n.mapSeed !== m.seed || st.done.includes(n.id) || (st.live && st.live.node !== n.id) || campRaid()) {
+    mpDrop();
+    toast(T('La raid que seguía en el servidor ya no es de tu campaña: se ha detenido.'));
+    return;
+  }
+  const r = campNewRaid(n);
+  mpMirror(r, false);
+  r.share = { code: MP.code, site: mpSite() };
+  r.resumed = true;
+  r.applySnap(m, true);
+  r.marks = cleanMarks(m.mk);
+  S.raids.push(r);
+  openRaid(r.id);
+  toast(T`📡 Has recuperado el control de tu raid <b>${esc(MP.code)}</b>.`, 'win');
+  if (r.phase === 'result' && r.result && r.onEnd) r.onEnd(r, r.result.win);    // terminó mientras no estabas
+}
+
 function mpHostClose() {
   mpSend({ t: 'close' });
+  mpHostForget();
   const r = mpRemote();
   mpClose();
   if (r && !r.guest) leaveCampaignRaid();     // el nivel se jugaba en el servidor: se pierde
@@ -197,10 +252,15 @@ function mpHostClose() {
 function mpHostMsg(m) {
   if (m.t === 'welcome') {
     MP.online = true; MP.me = m.name;
+    mpHostRemember(MP.code);                                // sigue siendo tuya (renueva la caducidad)
     if (MP.create) { mpSend(MP.create); MP.create = null; }
+    else if (MP.drop) mpSend({ t: 'drop' });                // se volvió al mapa sin conexión: el servidor aún la juega
     mpRenderShare(); renderChat();
-  } else if (m.t === 'init') {
-    const r = mpRemote(); if (!r || r.guest) return;
+  } else if (m.t === 'wait') MP.drop = false;               // el servidor ya no tiene raid
+  else if (m.t === 'init') {
+    const r = mpRemote();
+    if (!r) { if (!MP.drop) mpAdopt(m); return; }           // raid del servidor que este navegador había perdido
+    if (r.guest) return;
     mpMirror(r, false);
     r.share = { code: MP.code, site: mpSite() };
     r.applySnap(m, true);
@@ -285,6 +345,8 @@ function mpBeforeRedirect() {
 
 function mpJoin(code) {
   code = mpNorm(code);
+  if (code === mpHostSaved() && !(MP.role === 'host' && MP.code === code)) { mpReclaim(code); return; }   // es tu propia sala: entras como streamer
+  if (MP.role === 'host' && MP.code === code) { const r = campRaid(); if (r) openRaid(r.id); else mpReclaim(code); return; }
   if (MP.role === 'host') { toast(T('Estás compartiendo tu raid: ciérrala antes de unirte a otra.'), 'err'); return; }
   mpLeave(true);
   const ws = mpSocket(code, { rol: 'viewer', n: P.name });
@@ -444,8 +506,10 @@ function mpRenderLobby() {
     return;
   }
   $('raidList').innerHTML = items.map(e => {
-    const mine = MP.role === 'host' && MP.code === e.code, inside = MP.role === 'viewer' && MP.code === e.code;
-    const action = mine ? `<button class="btn primary" data-open-own="1">${T('Ver tu raid')}</button>`
+    const hosting = MP.role === 'host' && MP.code === e.code, inside = MP.role === 'viewer' && MP.code === e.code;
+    const mine = hosting || (MP.role !== 'host' && e.code === mpHostSaved());     // tu sala, aunque hayas recargado la página
+    const action = hosting && campRaid() ? `<button class="btn primary" data-open-own="1">${T('Ver tu raid')}</button>`
+      : mine ? `<button class="btn primary" data-reclaim="${esc(e.code)}">${T('Recuperar tu raid')}</button>`
       : inside ? `<button class="btn primary" data-open-sala="1">${T('Volver a la raid')}</button>`
       : `<button class="btn primary" data-joincode="${esc(e.code)}">${e.phase === 'prep' ? T('Unirse') : T('Ver la batalla')}</button>`;
     return `<div class="raidcard ${mine || inside ? 'joined' : ''}" data-code="${esc(e.code)}">
@@ -468,7 +532,8 @@ function mpTickLobby() {
 $('raidList').addEventListener('click', e => {
   const j = e.target.closest('[data-joincode]');
   if (j) { Juice.sfx('buff'); mpJoin(j.dataset.joincode); }
-  if (e.target.closest('[data-open-own]')) { const r = campRaid(); if (r) openRaid(r.id); }
+  if (e.target.closest('[data-open-own]')) { const r = campRaid(); if (r) openRaid(r.id); else mpReclaim(MP.code); }
+  const rc = e.target.closest('[data-reclaim]'); if (rc) mpReclaim(rc.dataset.reclaim);
   if (e.target.closest('[data-open-sala]')) { if (mpRemote()) openRaid('sala'); }
 });
 
@@ -492,6 +557,13 @@ async function mpBoot() {
   const pending = sessionStorage.getItem(MP_PENDING);
   sessionStorage.removeItem(MP_PENDING);
   const fromLink = mpNorm(new URLSearchParams(location.search).get('raid'));
+  // ¿eras el streamer de una sala que sigue jugando una raid (recargaste la página o se cerró la pestaña)? La recuperas.
+  const own = mpHostSaved();
+  if (own && !pending && (!fromLink || fromLink === own)) {
+    await mpFetchList();
+    if ((MP_LIST.items || []).some(e => e.code === own)) { mpReclaim(own); return; }
+    if (MP_LIST.items) mpHostForget();       // la sala ya no tiene raid
+  }
   if (pending) mpJoin(pending);
   else if (fromLink.length === 5) mpJoinDialog(fromLink);
 }

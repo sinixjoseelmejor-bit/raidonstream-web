@@ -81,7 +81,6 @@ I18N.add({
   'Ofertas nuevas en {0}': ['New offers in {0}', 'Nouvelles offres dans {0}'],
   '¡{0} raids a la vez!': ['{0} raids at once!', '{0} raids à la fois !'],
   'Nuevo espacio de raid desbloqueado': ['New raid slot unlocked', 'Nouvel emplacement de raid débloqué'],
-  '¿Borrar todo tu progreso (monedas, llaves, pociones y niveles)?': ['Delete all your progress (coins, keys, potions and levels)?', 'Effacer toute ta progression (pièces, clés, potions et niveaux) ?'],
 
   // ---------- Perfil y menú ----------
   'Jugador': ['Player', 'Joueur'],
@@ -127,6 +126,18 @@ I18N.add({
   'Siguiente unidad en <b>{0}</b>.': ['Next unit in <b>{0}</b>.', 'Prochaine unité dans <b>{0}</b>.'],
   'Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.': ["You're the streamer: your first unit will be your <b>★ Captain</b> (captain stats). Place it in the <b>blue zone</b>.", 'Tu es le streamer : ta première unité sera ton <b>★ Capitaine</b> (stats de capitaine). Place-la dans la <b>zone bleue</b>.'],
   '★ Capitán colocado. {0} Ganas 1 unidad más cada {1} min (<b>épicas</b> si pagas pociones).': ['★ Captain placed. {0} You get 1 more unit every {1} min (<b>epic</b> if you pay potions).', '★ Capitaine placé. {0} Tu gagnes 1 unité de plus toutes les {1} min (<b>épiques</b> si tu paies des potions).'],
+  '⏸ <b>Preparación terminada</b>: los viewers ya no pueden colocar unidades. Pulsa <b>⚔ ¡Empezar!</b> cuando quieras.':
+    ['⏸ <b>Preparation over</b>: viewers can no longer place units. Press <b>⚔ Start!</b> whenever you like.',
+     '⏸ <b>Préparation terminée</b> : les spectateurs ne peuvent plus placer d’unités. Appuie sur <b>⚔ Lancer !</b> quand tu veux.'],
+  'Lanza la batalla cuando quieras. Inicio automático desactivado: la preparación acaba en {0} y después los viewers ya no podrán colocar unidades.':
+    ['Start the battle whenever you like. Auto start is off: preparation ends in {0} and after that viewers can no longer place units.',
+     'Lance la bataille quand tu veux. Start auto désactivé : la préparation se termine dans {0}, ensuite les spectateurs ne pourront plus placer d’unités.'],
+  '{0} empezará la batalla cuando quiera. La preparación acaba en {1}: después ya no se pueden colocar unidades.':
+    ['{0} will start the battle whenever they like. Preparation ends in {1}: after that, no more units can be placed.',
+     '{0} lancera la bataille quand il le voudra. La préparation se termine dans {1} : ensuite, on ne peut plus placer d’unités.'],
+  '⏸ <b>La preparación ha terminado</b>: ya no se pueden colocar unidades. {0} lanzará la batalla enseguida.':
+    ['⏸ <b>Preparation is over</b>: no more units can be placed. {0} will start the battle shortly.',
+     '⏸ <b>La préparation est terminée</b> : on ne peut plus placer d’unités. {0} va lancer la bataille.'],
   'Lanza la batalla cuando quieras; si no, empieza sola en {0}.': ['Start the battle whenever you like; otherwise it starts on its own in {0}.', 'Lance la bataille quand tu veux ; sinon, elle démarre seule dans {0}.'],
   '⚔ Tus unidades vivas: {0}/{1}': ['⚔ Your units alive: {0}/{1}', '⚔ Tes unités en vie : {0}/{1}'],
   '🏆 ¡Nivel superado! Vuelve al mapa para elegir el siguiente.': ['🏆 Level cleared! Go back to the map to pick the next one.', '🏆 Niveau réussi ! Retourne à la carte pour choisir le suivant.'],

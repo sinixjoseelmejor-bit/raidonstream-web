@@ -24,7 +24,7 @@ const LOW = 'x';                                                           // pr
    gold · meat · common · uncommon · rare (pergaminos) · potion · hero */
 const CHESTS = {
   bronce: { name: T('Cofre de bronce'), short: T('bronce'), color: '#c9813f', where: T('Al ganar una raid.'),
-    gold: [3, 5, 7], common: [1, 3], uncommon: [1] },
+    gold: RANGE(4, 8), common: [1, 3], uncommon: [1] },
   plata: { name: T('Cofre de plata'), short: T('plata'), color: '#a9b4c2', where: T('MVP de una raid ganada en un nivel normal.'),
     gold: [7, 10, 15], meat: LOW, uncommon: [1] },
   oro: { name: T('Cofre de oro'), short: T('oro'), color: '#e2b23c', where: T('MVP de una raid ganada en un nivel élite o de jefe.'),

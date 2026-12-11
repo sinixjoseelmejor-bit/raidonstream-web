@@ -188,6 +188,7 @@ I18N.add({
   '+2 (+4) de alcance': ['+2 (+4) range', '+2 (+4) de portée'],
 
   // ---- colocar unidades (Raid.addUnit; también llegan del servidor en español) ----
+  'La preparación ha terminado: espera a que el streamer lance la batalla.': ['Preparation is over: wait for the streamer to start the battle.', 'La préparation est terminée : attends que le streamer lance la bataille.'],
   'Solo puedes colocar unidades durante la preparación.': ['You can only place units during preparation.', 'Tu ne peux placer des unités que pendant la préparation.'],
   'Tu siguiente unidad llega en {0}.': ['Your next unit arrives in {0}.', 'Ta prochaine unité arrive dans {0}.'],
   'Ya colocaste a tu Capitán.': ['You already placed your Captain.', 'Tu as déjà placé ton Capitaine.'],

@@ -28,9 +28,9 @@ I18N.add({
   'Tu raid': ['Your raid', 'Ton raid'],
   'Épica': ['Epic', 'Épique'],
   'Tu lado': ['Your side', 'Ton côté'],
-  'tus personajes y los botones: <b>Épica</b>, <b>🎲 Al azar</b>, <b>⚔ ¡Empezar!</b> (si eres el streamer) y <b>Terreno</b>.':
-    ['your characters and the buttons: <b>Epic</b>, <b>🎲 Random</b>, <b>⚔ Start!</b> (if you are the streamer) and <b>Terrain</b>.',
-     'tes personnages et les boutons : <b>Épique</b>, <b>🎲 Au hasard</b>, <b>⚔ Lancer !</b> (si tu es le streamer) et <b>Terrain</b>.'],
+  'tus personajes y los botones: <b>Épica</b>, <b>🎲 Al azar</b>, <b>⚔ ¡Empezar!</b> e <b>Inicio automático</b> (si eres el streamer) y <b>Terreno</b>.':
+    ['your characters and the buttons: <b>Epic</b>, <b>🎲 Random</b>, <b>⚔ Start!</b> and <b>Auto start</b> (if you are the streamer) and <b>Terrain</b>.',
+     'tes personnages et les boutons : <b>Épique</b>, <b>🎲 Au hasard</b>, <b>⚔ Lancer !</b> et <b>Start auto</b> (si tu es le streamer) et <b>Terrain</b>.'],
   'El tablero': ['The board', 'Le plateau'],
   'la <b>zona azul</b> es tuya; el campamento enemigo está al otro lado.':
     ['the <b>blue zone</b> is yours; the enemy camp is on the other side.', 'la <b>zone bleue</b> est à toi ; le campement ennemi est de l’autre côté.'],
@@ -51,12 +51,12 @@ I18N.add({
     ['When you join you place <b>1 unit</b> and earn <b>1 more every 5 minutes</b>; they stack and you can repeat characters.',
      'En arrivant tu places <b>1 unité</b> et tu en gagnes <b>1 de plus toutes les 5 minutes</b> ; elles s’accumulent et tu peux répéter un personnage.'],
   'No hace falta esperar 30 minutos': ['No need to wait 30 minutes', 'Pas besoin d’attendre 30 minutes'],
-  'La preparación dura <b>como mucho</b> 30 minutos y luego la batalla empieza sola. Mientras tanto puedes hacer otra cosa: jugar otras raids, subir personajes o abrir cofres; la raid sigue su cuenta. Y si eres el streamer, aprovecha para charlar con tus viewers mientras van llegando.':
-    ['Preparation lasts <b>at most</b> 30 minutes, then the battle starts on its own. Meanwhile you can do something else: play other raids, level up characters or open chests; the raid keeps counting down. And if you’re the streamer, it’s the perfect time to chat with your viewers as they arrive.',
-     'La préparation dure <b>au maximum</b> 30 minutes, puis la bataille démarre toute seule. En attendant, tu peux faire autre chose : jouer d’autres raids, monter tes personnages ou ouvrir des coffres ; le raid continue son compte à rebours. Et si tu es le streamer, profites-en pour discuter avec tes viewers pendant qu’ils arrivent.'],
-  'Y si el streamer ve que ya podéis ganar, pulsa <b>⚔ ¡Empezar!</b> y la batalla arranca en ese momento.':
-    ['And if the streamer sees you can already win, they press <b>⚔ Start!</b> and the battle begins right away.',
-     'Et si le streamer voit que vous pouvez déjà gagner, il appuie sur <b>⚔ Lancer !</b> et la bataille commence tout de suite.'],
+  'La preparación dura 30 minutos: es el tiempo para colocar unidades. Mientras tanto puedes hacer otra cosa: jugar otras raids, subir personajes o abrir cofres; la raid sigue su cuenta. Y si eres el streamer, aprovecha para charlar con tus viewers mientras van llegando.':
+    ['Preparation lasts 30 minutes: that’s the time to place units. Meanwhile you can do something else: play other raids, level up characters or open chests; the raid keeps counting down. And if you’re the streamer, it’s the perfect time to chat with your viewers as they arrive.',
+     'La préparation dure 30 minutes : c’est le temps pour placer des unités. En attendant, tu peux faire autre chose : jouer d’autres raids, monter tes personnages ou ouvrir des coffres ; le raid continue son compte à rebours. Et si tu es le streamer, profites-en pour discuter avec tes viewers pendant qu’ils arrivent.'],
+  'El streamer pulsa <b>⚔ ¡Empezar!</b> cuando quiera, también antes. Si se acaban los 30 minutos, <b>ya no se pueden colocar unidades</b> y la batalla espera a que el streamer la lance (o empieza sola si activó <b>Inicio automático</b>).':
+    ['The streamer presses <b>⚔ Start!</b> whenever they like, even earlier. Once the 30 minutes are up, <b>no more units can be placed</b> and the battle waits for the streamer to start it (or starts on its own if they turned on <b>Auto start</b>).',
+     'Le streamer appuie sur <b>⚔ Lancer !</b> quand il veut, même avant. Une fois les 30 minutes écoulées, <b>on ne peut plus placer d’unités</b> et la bataille attend que le streamer la lance (ou démarre seule s’il a activé <b>Start auto</b>).'],
   'Tanques delante, tiradores detrás. ¿Prisa? <b>🎲 Al azar</b> la coloca por ti (en las casillas que marcó el streamer, si las hay).':
     ['Tanks in front, shooters behind. In a hurry? <b>🎲 Random</b> places it for you (on the tiles the streamer marked, if any).',
      'Les tanks devant, les tireurs derrière. Pressé ? <b>🎲 Au hasard</b> le place pour toi (sur les cases marquées par le streamer, s’il y en a).'],
@@ -153,6 +153,12 @@ I18N.add({
     ['Use <b>Join the raid</b> with the streamer’s code or link, or pick one in <b>Online raids</b>.', 'Utilise <b>Rejoindre le raid</b> avec le code ou le lien du streamer, ou choisis-en un dans <b>Raids en ligne</b>.'],
   '¿Eres streamer? En un nivel de la campaña pulsa <b>📡 Crear código para viewers</b> y pásalo a tu chat.':
     ['Are you a streamer? In a campaign level press <b>📡 Create a code for viewers</b> and share it with your chat.', 'Tu es streamer ? Dans un niveau de campagne, appuie sur <b>📡 Créer un code pour les spectateurs</b> et donne-le à ton chat.'],
+  'Al acabar la preparación tus viewers ya no pueden colocar unidades y la batalla te espera. Activa <b>Inicio automático</b> si prefieres que empiece sola.':
+    ['When preparation ends your viewers can no longer place units and the battle waits for you. Turn on <b>Auto start</b> if you’d rather it started on its own.',
+     'À la fin de la préparation, tes spectateurs ne peuvent plus placer d’unités et la bataille t’attend. Active <b>Start auto</b> si tu préfères qu’elle démarre seule.'],
+  '¿Se recargó la página o se cerró la pestaña? Al volver recuperas el control de tu raid (o pulsa <b>Recuperar tu raid</b> en <b>Raids online</b>).':
+    ['Page reloaded or tab closed? When you come back you get control of your raid again (or press <b>Take back your raid</b> in <b>Online raids</b>).',
+     'Page rechargée ou onglet fermé ? En revenant, tu reprends le contrôle de ton raid (ou appuie sur <b>Reprendre ton raid</b> dans <b>Raids en ligne</b>).'],
   '¡Ya lo sabes todo! Lo demás se aprende jugando.': ['That’s everything! The rest you learn by playing.', 'Tu sais tout ! Le reste s’apprend en jouant.'],
   // ---------- plan del streamer ----------
   'El plan del streamer': ['The streamer’s plan', 'Le plan du streamer'],

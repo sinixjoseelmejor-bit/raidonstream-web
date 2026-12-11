@@ -185,17 +185,6 @@ async function cloudSave(keepalive = false) {
   } finally { CLOUD.saving = false; }
 }
 
-/** «Borrar progreso» con cuenta: se borra en el servidor y se empieza de cero. */
-async function cloudReset() {
-  const r = await cloudApi('DELETE', '/perfil');
-  if (r.status !== 200) { toast(T('Sin conexión con el servidor.'), 'err'); return; }
-  const tw = P.twitch, id = P.cloud.id;
-  P = newProfile(); if (tw) { P.twitch = tw; P.name = tw.name.slice(0, 20); }
-  P.cloud = { id, dirty: false };
-  const up = await cloudApi('PUT', '/perfil', { profile: cloudCopy(), import: true });
-  if (up.status === 200) cloudAdopt(up.data.profile); else cloudWriteLocal();
-}
-
 /** Al desconectar Twitch: se sube lo que falte y el navegador vuelve a un perfil de invitado. */
 function cloudLogout() {
   if (cloudOn() && P.cloud.dirty) cloudSave(true);
