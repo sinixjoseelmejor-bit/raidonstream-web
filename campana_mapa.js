@@ -109,6 +109,7 @@ function nodeEnemies(node, act, rng, seed = 0) {
     for (const p of pool) { r -= p.weight; if (r <= 0) { e = p; break; } }
     out.push({ type: e.type, lvl, ...extra });
   }
+  tiltToFormation(out, node, pool);
   if (node.type === 'boss') {
     const list = actBosses(seed, act, node.boss);                       // nombre: el del jefe (ENEMY_DEFS), en el idioma de cada uno
     const k = list.length > 1 ? DUO_MUL : 1, mult = Math.round((extra.mult || 1) * k * 100) / 100;
@@ -120,6 +121,40 @@ function nodeEnemies(node, act, rng, seed = 0) {
     out.push({ type: CABECILLA, lvl, boss: true, name: 'Cabecilla', ...extra });   // en español: cada jugador lo ve traducido
   }
   return out;
+}
+
+// Cada formación (engine.js: FORMATIONS) lleva más de ciertos tipos de enemigo, para que su nombre diga la verdad:
+// el Muro trae tanques, la Tenaza y la Cuña tropas rápidas o duras... Fracción mínima de cada rol entre los enemigos.
+const FORMATION_MIX = {
+  muro:    { armored: 0.3, support: 0.08 },
+  tenaza:  { assassin: 0.15, melee: 0.35 },
+  ala:     { melee: 0.4, ranged: 0.2 },
+  guardia: { support: 0.12, armored: 0.15, ranged: 0.2 },
+  cuna:    { armored: 0.25, melee: 0.3 },
+};
+/** Cambia algunos enemigos por otros del rol que pide la formación (solo tipos que ya pueden salir en ese nivel).
+ *  Usa su propio azar: el mapa de la campaña y el resto de niveles no cambian. */
+function tiltToFormation(out, node, pool) {
+  if (typeof enemyFormation !== 'function') return;
+  const mix = FORMATION_MIX[enemyFormation(node.mapSeed, { x: 1, y: 0 }).key];
+  if (!mix || !out.length) return;
+  const rng = mulberry32(node.mapSeed * 41 + 5), role = t => ENEMY_DEFS[t].role;
+  const want = Object.keys(mix);
+  for (const r of want) {
+    const cands = pool.filter(e => role(e.type) === r);
+    if (!cands.length) continue;
+    const tot = cands.reduce((a, e) => a + e.weight, 0);
+    let have = out.filter(e => role(e.type) === r).length;
+    const need = Math.round(mix[r] * out.length);
+    // se cambian enemigos de roles que la formación no pide
+    const swap = out.filter(e => !want.includes(role(e.type)));
+    while (have < need && swap.length) {
+      const e = swap.splice(Math.floor(rng() * swap.length), 1)[0];
+      let x = rng() * tot, c = cands[0];
+      for (const p of cands) { x -= p.weight; if (x <= 0) { c = p; break; } }
+      e.type = c.type; have++;
+    }
+  }
 }
 
 // ---------- Recompensas ----------

@@ -324,6 +324,99 @@ function mulberry32(a) {
 function fmt(n) { return n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)); }
 function pad(r, p) { return { x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p }; }
 
+// ---------- Formaciones enemigas ----------
+// Cómo se despliegan los enemigos en su zona. La elige la seed del mapa: el mismo nivel tiene siempre la misma
+// formación (en el navegador, en el servidor y en la vista previa de la campaña).
+// Zonas en coordenadas de la zona enemiga: f = profundidad (0 = borde que da a los aliados, 1 = fondo),
+// s = lateral (-1..1; en las formaciones con lado fuerte, s > 0 es ese lado). Cada rol tiene una o varias zonas
+// y sus unidades se reparten entre ellas por turnos. wedge: el ancho crece con la profundidad (punta hacia los aliados).
+// boss: dónde va el jefe (s; con dos jefes, `pair` es la separación lateral entre ellos).
+const FORMATIONS = {
+  horda: { name: T('Horda'), weight: 1, random: true,
+    tip: T('Sin orden: cada uno donde cae. Una línea equilibrada aguanta bien.') },
+  muro: { name: T('Muro de escudos'), weight: 2,
+    tip: T('Tanques delante y sanadores tras ellos: rompe el muro con daño contra tanques y alcanza a los apoyos desde lejos.'),
+    roles: {
+      armored: [{ f: [0, 0.18], s: [-0.9, 0.9] }],
+      melee: [{ f: [0.12, 0.35], s: [-0.9, 0.9] }],
+      assassin: [{ f: [0.2, 0.5], s: [-1, -0.75] }, { f: [0.2, 0.5], s: [0.75, 1] }],
+      support: [{ f: [0.4, 0.6], s: [-0.3, 0.3] }],
+      ranged: [{ f: [0.6, 0.92], s: [-0.7, 0.7] }],
+    }, boss: { s: 0, pair: 0.3 } },
+  tenaza: { name: T('Tenaza'), weight: 2,
+    tip: T('Dos grupos, uno a cada lado, y el centro vacío: cubre los dos flancos y no lo amontones todo en medio.'),
+    roles: {
+      armored: [{ f: [0, 0.35], s: [-1, -0.5] }, { f: [0, 0.35], s: [0.5, 1] }],
+      melee: [{ f: [0, 0.4], s: [-1, -0.5] }, { f: [0, 0.4], s: [0.5, 1] }],
+      assassin: [{ f: [0, 0.25], s: [-1, -0.75] }, { f: [0, 0.25], s: [0.75, 1] }],
+      support: [{ f: [0.4, 0.7], s: [-0.9, -0.5] }, { f: [0.4, 0.7], s: [0.5, 0.9] }],
+      ranged: [{ f: [0.5, 0.9], s: [-1, -0.45] }, { f: [0.5, 0.9], s: [0.45, 1] }],
+    }, boss: { s: 0, pair: 1.3 } },          // con dos jefes, cada uno manda un grupo
+  ala: { name: T('Ala fuerte'), weight: 2, sided: true,
+    tip: T('Casi todo el cuerpo a cuerpo carga {0}; los de distancia se quedan al otro lado, peor protegidos.'),
+    roles: {
+      armored: [{ f: [0, 0.35], s: [0.2, 1] }],
+      melee: [{ f: [0, 0.45], s: [0.15, 1] }],
+      assassin: [{ f: [0.1, 0.4], s: [0.5, 1] }],
+      support: [{ f: [0.45, 0.75], s: [-0.4, 0.1] }],
+      ranged: [{ f: [0.4, 0.92], s: [-1, -0.2] }],
+    }, boss: { s: 0.55, pair: 0.35 } },
+  guardia: { name: T('Guardia del jefe'), weight: 2, compact: true,
+    tip: T('Todos apiñados alrededor del jefe: el daño en área (bombas, magia, golpes que alcanzan a varios) hace estragos.'),
+    roles: {
+      armored: [{ f: [0.25, 0.8], s: [-0.32, 0.32] }],
+      melee: [{ f: [0.2, 0.85], s: [-0.4, 0.4] }],
+      assassin: [{ f: [0.1, 0.3], s: [-0.4, 0.4] }],
+      support: [{ f: [0.45, 0.7], s: [-0.18, 0.18] }],
+      ranged: [{ f: [0.4, 0.72], s: [-0.25, 0.25] }],
+    }, boss: { s: 0, pair: 0.25 } },
+  cuna: { name: T('Cuña'), weight: 2,
+    tip: T('Una punta de tanques entra por el centro: frénala con tanques propios y atácala por los lados.'),
+    roles: {
+      armored: [{ f: [0, 0.22], s: [-1, 1], wedge: true }],          // punta estrecha y dura
+      melee: [{ f: [0.12, 0.5], s: [-1, 1], wedge: true }],
+      assassin: [{ f: [0.3, 0.6], s: [-1, 1], wedge: true }],
+      support: [{ f: [0.5, 0.75], s: [-0.5, 0.5], wedge: true }],
+      ranged: [{ f: [0.55, 0.92], s: [-1, 1], wedge: true }],
+    }, boss: { s: 0, pair: 0.35 } },
+};
+// ---------- Plan del streamer: casillas marcadas por tipo de unidad ----------
+// marks: { índice de casilla (fila × COLS + columna, casillas de CELL px): código }. Solo dentro de la zona aliada.
+const MARK_ROLES = {
+  t: { name: T('Tanque'), color: '#5a9cff', roles: ['armored'] },
+  m: { name: T('Cuerpo a cuerpo'), color: '#ff5a4a', roles: ['melee', 'assassin'] },
+  s: { name: T('Apoyo'), color: '#5ad06a', roles: ['support'] },
+  d: { name: T('Distancia'), color: '#ffd23a', roles: ['ranged'] },
+};
+const MAX_MARKS = 1500;
+/** Código de marca que le toca a un tipo de unidad. */
+const markOf = type => { const role = unitDef(type).role; return Object.keys(MARK_ROLES).find(k => MARK_ROLES[k].roles.includes(role)); };
+/** Marcas válidas (también limpia lo que llegue de la red o de una partida guardada). */
+function cleanMarks(m) {
+  const out = {};
+  if (!m || typeof m !== 'object') return out;
+  let n = 0;
+  for (const k in m) {
+    const i = Number(k);
+    if (!Number.isInteger(i) || i < 0 || i >= COLS * ROWS || !MARK_ROLES[m[k]]) continue;
+    out[i] = m[k]; if (++n >= MAX_MARKS) break;
+  }
+  return out;
+}
+
+/** Formación de los enemigos para la seed de mapa `seed` y el sentido de ataque `dir`:
+ *  { key, side (1 o -1: lado fuerte), name, tip } */
+function enemyFormation(seed, dir) {
+  const rng = mulberry32(seed * 29 + 11);               // azar aparte: no cambia el mapa ni los enemigos
+  const keys = Object.keys(FORMATIONS), total = keys.reduce((a, k) => a + FORMATIONS[k].weight, 0);
+  let r = rng() * total, key = keys[0];
+  for (const k of keys) { r -= FORMATIONS[k].weight; if (r <= 0) { key = k; break; } }
+  const side = rng() < 0.5 ? -1 : 1, F = FORMATIONS[key];
+  // en pantalla: en los mapas este-oeste el lateral es arriba/abajo; en los norte-sur, izquierda/derecha
+  const where = dir.x ? (side > 0 ? T('por abajo') : T('por arriba')) : (side > 0 ? T('por la derecha') : T('por la izquierda'));
+  return { key, side, name: F.name, tip: F.sided ? F.tip.replace('{0}', where) : F.tip };
+}
+
 // ---------- Sprites ----------
 const sprites = {};
 function loadImg(src) {
@@ -421,7 +514,7 @@ class Raid {
     this.round++;
     this.mapSeed = this.campaign ? this.campaign.mapSeed : randInt(1, 999999);   // seed de mapa nueva en cada raid
     this.map = (this.campaign && this.campaign.map) || generateMap(this.mapSeed);   // el servidor recibe el mapa ya hecho
-    this.fields = {}; this.fieldT = 0;
+    this.fields = {}; this.fieldT = 0; this.marks = {};
     this.units = []; this.roster = []; this.projectiles = []; this.floaters = []; this.particles = []; this.rings = []; this.fires = []; this.corpses = [];
     this.time = 0; this.shake = 0; this.result = null;
     this.freeze = 0; this.punch = null; this.bannerT = 99; this.resultT = 0; this.confetti = []; this.lastTick = null; this.bossHitT = 0;
@@ -452,20 +545,54 @@ class Raid {
     const plan = this.campaign ? this.campaign.enemies
       : [...Array.from({ length: 3 + d * 2 }, () => ({ type: pick(['guerrero', 'guerrero', 'caballero', 'arquero', 'lancero', 'ladron', 'bombardero']), lvl })),
          { type: 'guerrero', lvl, boss: true, name: 'Jefe' }];
+    // formación (ver FORMATIONS): la misma para el mismo mapa
+    this.formation = enemyFormation(this.mapSeed, dir);
+    const F = FORMATIONS[this.formation.key], side = this.formation.side;
+    const depth = dir.x ? Z.w : Z.h, wide = dir.x ? Z.h : Z.w;
+    // (f, s) de la formación → punto del mapa. f crece desde el borde que da a los aliados hacia el fondo.
+    const toXY = (f, s) => {
+      const a = (f - 0.5) * depth, l = s * side * wide / 2;
+      return { x: zc.x + dir.x * a + (dir.x ? 0 : l), y: zc.y + dir.y * a + (dir.x ? l : 0) };
+    };
+    const inZone = p => ({ x: clamp(p.x, Z.x + 10, Z.x + Z.w - 10), y: clamp(p.y, Z.y + 20, Z.y + Z.h - 6) });
+    const seen = {};                                  // unidades ya colocadas de cada rol (para repartirlas entre sus zonas)
+    const bosses = plan.filter(p => p.boss).length;
     let nBoss = 0;
     for (const e of plan) {
       let x, y;
       // el jefe, al fondo del campamento; los de a distancia, un poco más atrás que el resto
       // (en los mapas norte-sur, menos al fondo: el sprite del jefe es alto y no debe quedar bajo el HUD)
       if (e.boss) {                 // con dos jefes, uno a cada lado
-        const back = dir.x ? half - 40 : half - 90, side = nBoss++ === 0 ? 0 : 1, off = plan.filter(p => p.boss).length > 1 ? (side ? 45 : -45) : 0;
-        x = zc.x + dir.x * back + (dir.x ? 0 : off); y = zc.y + dir.y * back + (dir.x ? 20 + off : 0);
+        const back = dir.x ? half - 40 : half - 90, k = nBoss++;
+        if (F.random) {
+          const off = bosses > 1 ? (k ? 45 : -45) : 0;
+          x = zc.x + dir.x * back + (dir.x ? 0 : off); y = zc.y + dir.y * back + (dir.x ? 20 + off : 0);
+        } else {
+          // la guardia rodea al jefe: él en el centro; en las demás, al fondo
+          const f = F.compact ? 0.55 : 0.5 + back / depth;
+          const s = F.boss.s + (bosses > 1 ? (k ? 1 : -1) * F.boss.pair / 2 : 0);
+          ({ x, y } = inZone(toXY(f, s)));
+          if (dir.x) y += 20;
+        }
       }
-      else for (let k = 0; k < 30; k++) {
+      else if (F.random) for (let k = 0; k < 30; k++) {
         const back = unitDef(e.type).ranged ? TILE : 0;
         x = clamp(rand(Z.x + 30, Z.x + Z.w - 30) + dir.x * back, Z.x + 10, Z.x + Z.w - 10);
         y = clamp(rand(Z.y + 30, Z.y + Z.h - 10) + dir.y * back, Z.y + 20, Z.y + Z.h - 6);
         if (!this.map.blocked(x, y)) break;
+      }
+      else {
+        const role = unitDef(e.type).role, list = F.roles[role] || F.roles.melee;
+        const R = list[(seen[role] = (seen[role] || 0) + 1) % list.length];
+        // si no hay sitio libre en su zona (obstáculos), la zona se va ensanchando
+        for (let k = 0; k < 40; k++) {
+          const grow = Math.floor(k / 10) * 0.12;
+          const f = rand(R.f[0] - grow, R.f[1] + grow);
+          let s = rand(R.s[0] - grow, R.s[1] + grow);
+          if (R.wedge) s *= Math.min(1, 0.08 + f * 0.95);
+          ({ x, y } = inZone(toXY(clamp(f, 0.03, 0.97), clamp(s, -1, 1))));
+          if (!this.map.blocked(x, y)) break;
+        }
       }
       this.units.push(this.makeUnit(e.type, 'enemy', x, y, e.boss ? (e.name || (ENEMY_DEFS[e.type] && ENEMY_DEFS[e.type].name) || 'Jefe') : null, e.lvl, { boss: !!e.boss, mult: e.mult }));
     }
@@ -488,7 +615,7 @@ class Raid {
       roster: this.roster.map(u => u.id),
       projectiles: this.projectiles.map(p => ({ ...p, target: ref(p.target), from: ref(p.from) })),
       fires: this.fires.map(f => ({ ...f, from: ref(f.from) })),
-      corpses: this.corpses,
+      corpses: this.corpses, marks: this.marks,
     };
   }
   /** Recupera una partida guardada con saveState (sobre una raid recién creada con la misma campaña). */
@@ -508,6 +635,7 @@ class Raid {
     this.projectiles = st.projectiles.map(p => ({ ...p, target: get(p.target), from: get(p.from) })).filter(p => p.target && p.from);
     this.fires = st.fires.map(f => ({ ...f, from: get(f.from) }));
     this.corpses = st.corpses || [];
+    this.marks = cleanMarks(st.marks);
     this.fields = {}; this.fieldT = 0; this.bannerT = 99;
     uid = Math.max(uid, ...st.units.map(u => u.id + 1));       // las unidades nuevas no repiten id
   }
@@ -591,7 +719,7 @@ class Raid {
         : n === 1 ? T`Ya colocaste tu unidad. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`
         : T`Ya colocaste tus ${n} unidades. La siguiente, en ${mmss(this.nextUnitIn(owner))}.`;
     }
-    if (x == null) [x, y] = this.freeSpot();
+    if (x == null) [x, y] = this.freeSpot(type);
     if (!inRect(x, y, this.map.allyZone)) return T('Coloca la unidad dentro de la zona azul.');
     if (this.map.blocked(x, y)) return T('No puedes colocar una unidad ahí.');
     const u = this.makeUnit(type, 'ally', x, y, owner, level, { epic, spec, captain, player });
@@ -601,16 +729,25 @@ class Raid {
     return null;
   }
 
-  freeSpot() {
+  /** Sitio libre en la zona aliada, lejos de las demás unidades. Con `type`, si el streamer marcó casillas
+   *  para ese tipo de unidad (tanque, cuerpo a cuerpo...), busca entre ellas. */
+  freeSpot(type) {
+    const code = type && unitDef(type) && markOf(type);
+    const cells = code ? Object.keys(this.marks || {}).filter(k => this.marks[k] === code).map(Number) : [];
     let best = null, bestD = -1;
     for (let i = 0; i < 20; i++) {
       const Z = this.map.allyZone;
-      const cx = rand(Z.x + 25, Z.x + Z.w - 25), cy = rand(Z.y + 50, Z.y + Z.h - 10);
+      let cx, cy;
+      if (cells.length) {
+        const c = cells[Math.floor(Math.random() * cells.length)];
+        cx = (c % COLS + rand(0.2, 0.8)) * CELL; cy = (Math.floor(c / COLS) + rand(0.3, 0.9)) * CELL;
+        if (!inRect(cx, cy, Z)) continue;
+      } else { cx = rand(Z.x + 25, Z.x + Z.w - 25); cy = rand(Z.y + 50, Z.y + Z.h - 10); }
       if (this.map.blocked(cx, cy)) continue;
       const d = Math.min(999, ...this.roster.map(u => Math.hypot(u.x - cx, u.y - cy)));
       if (d > bestD) { bestD = d; best = [cx, cy]; }
     }
-    return best;
+    return best || (cells.length ? this.freeSpot() : best);
   }
 
   /** Viewers NPC de una raid online: entran, colocan sus 2 unidades y luego 1 más cada vez que la ganan. */
@@ -1317,7 +1454,8 @@ class Raid {
   }
 
   // ---------- Dibujo ----------
-  draw(ctx, ghost, showCells = false) {
+  /** opts.markRole: código de marca del personaje elegido (sus casillas se resaltan); opts.brush: casillas bajo el pincel. */
+  draw(ctx, ghost, showCells = false, opts = {}) {
     ctx.save();
     if (this.shake > 0) { const k = Math.min(1, this.shake) ** 1.5 * 22; ctx.translate(rand(-k, k), rand(-k, k)); }
     if (this.punch) {                                // zoom de impacto
@@ -1326,7 +1464,7 @@ class Raid {
     }
     ctx.drawImage(this.map.canvas, 0, 0);
     if (showCells) drawCellOverlay(ctx, this.map);
-    if (this.phase === 'prep') drawZones(ctx, this.map);
+    if (this.phase === 'prep') { drawZones(ctx, this.map); drawGrid(ctx, this.map); drawMarks(ctx, this.marks, opts.markRole, opts.brush); }
     const list = [...this.units].sort((a, b) => a.y - b.y);
     this.corpses.forEach(c => drawRemains(ctx, c));
     this.fires.forEach(f => drawFire(ctx, f, this.time));
@@ -1476,6 +1614,39 @@ function fitText(ctx, text, x, y, maxW, weight, px, family = 'PixelRaid, Segoe U
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+/** Cuadrícula de casillas: tenue en todo el mapa y algo más marcada en la zona de despliegue. */
+function drawGrid(ctx, map) {
+  const A = map.allyZone;
+  ctx.save(); ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath();
+  for (let x = CELL; x < W; x += CELL) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+  for (let y = CELL; y < H; y += CELL) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  ctx.stroke();
+  const x0 = Math.ceil(A.x / CELL) * CELL, y0 = Math.ceil(A.y / CELL) * CELL;
+  ctx.strokeStyle = 'rgba(200,225,255,0.16)'; ctx.beginPath();
+  for (let x = x0; x <= A.x + A.w; x += CELL) { ctx.moveTo(x + 0.5, A.y); ctx.lineTo(x + 0.5, A.y + A.h); }
+  for (let y = y0; y <= A.y + A.h; y += CELL) { ctx.moveTo(A.x, y + 0.5); ctx.lineTo(A.x + A.w, y + 0.5); }
+  ctx.stroke(); ctx.restore();
+}
+/** Casillas marcadas por el streamer. Las del tipo del personaje elegido brillan; las demás se atenúan. */
+function drawMarks(ctx, marks, hl, brush) {
+  const pulse = 0.5 + Math.sin(performance.now() / 260) * 0.5;
+  for (const k in marks) {
+    const i = +k, c = marks[k], x = (i % COLS) * CELL, y = Math.floor(i / COLS) * CELL;
+    const on = !hl || hl === c;
+    ctx.globalAlpha = on ? (hl ? 0.38 + pulse * 0.22 : 0.4) : 0.14;
+    ctx.fillStyle = MARK_ROLES[c].color; ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+    if (on) { ctx.globalAlpha = 0.85; ctx.strokeStyle = MARK_ROLES[c].color; ctx.strokeRect(x + 1.5, y + 1.5, CELL - 3, CELL - 3); }
+  }
+  if (brush) {                                       // casillas seleccionadas (y el recuadro mientras se arrastra)
+    ctx.globalAlpha = 0.9; ctx.lineWidth = 2; ctx.strokeStyle = brush.color || '#fff';
+    brush.cells.forEach(i => ctx.strokeRect((i % COLS) * CELL + 1, Math.floor(i / COLS) * CELL + 1, CELL - 2, CELL - 2));
+    const R = brush.rect;
+    if (R) { ctx.setLineDash([6, 4]); ctx.strokeRect(Math.min(R.x0, R.x1), Math.min(R.y0, R.y1), Math.abs(R.x1 - R.x0), Math.abs(R.y1 - R.y0)); ctx.setLineDash([]); }
+    ctx.lineWidth = 1;
+  }
+  ctx.globalAlpha = 1;
 }
 function drawZones(ctx, map) {
   const A = map.allyZone, E = map.enemyZone;

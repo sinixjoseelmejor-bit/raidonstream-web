@@ -24,7 +24,7 @@ i18nPicker();                     // i18n.js: selector ES / EN / FR (el HTML fij
 const SAVE_KEY = 'raidonstream_profile_v3';
 const OLD_SAVE_KEY = 'raidonstream_profile_v2';
 // versión del juego: tools/publicar.py la rellena en cada publicación (número y fecha)
-const GAME_VERSION = '0.40 · 11/12/2026';
+const GAME_VERSION = '0.41 · 11/12/2026';
 const ECON_VERSION = 2;     // 2: economía 1:1 con el Excel (antes 1 oro = 10 monedas y 1 pergamino = 4 cartas)
 const OLD_STARTERS = ['abanderado'];        // era inicial antes del 8-12-2026: los perfiles de antes lo conservan
 let P = loadProfile();
@@ -84,7 +84,8 @@ function persist() {
 }
 
 // ---------- Estado de sesión ----------
-const S = { screen: 'menu', raids: [], joined: [], current: null, pick: 'guerrero', epic: false, mouse: null, showCells: false };
+const S = { screen: 'menu', raids: [], joined: [], current: null, pick: 'guerrero', epic: false, mouse: null, showCells: false,
+  sel: null, selDone: false };   // sel: casillas que el streamer está seleccionando para el plan
 
 // ---------- Utilidades de UI ----------
 const $ = id => document.getElementById(id);
@@ -248,6 +249,9 @@ function renderRaidScreen() {
   $('rsInfo').textContent = r.guest ? T`${r.campaign.title} · enemigos nv.${r.difficulty} · ${VIEWER_FIRST} unidad al entrar, ${every}`
     : camp ? T`Acto ${r.campaign.act} · enemigos nv.${r.difficulty} · eres el streamer: tu Capitán y ${every}`
     : T`Dificultad nv.${r.difficulty} · máx. ${r.maxPlayers} viewers · ${VIEWER_FIRST} unidad al entrar, ${every}`;
+  // formación de los enemigos (para decidir dónde colocar)
+  const fm = r.formation;
+  $('rsForm').innerHTML = fm ? `<b>🛡 ${T('Formación')}: ${esc(fm.name)}</b><br>${esc(fm.tip)}` : '';
   $('rsCells').checked = S.showCells;
   if (!isUnlocked(S.pick)) S.pick = STARTERS[1];
   const exempt = cdExempt(r);
@@ -281,6 +285,7 @@ function quotaText(r, me) {
 }
 function tickRaidSide() {
   const r = curRaid(); if (!r) return;
+  if (S.sel && !canMark(r)) closeMarkMenu();                         // empezó la batalla con el menú del plan abierto
   for (const el of document.querySelectorAll('#rsPick [data-cd]')) {
     const left = cooldownLeft(P, el.dataset.cd);
     if (!left) { renderRaidScreen(); return; }              // ya está listo: se vuelve a dibujar la lista
@@ -293,7 +298,8 @@ function tickRaidSide() {
     if (r.phase === 'prep') msg = (!campCaptainPlaced(r)
       ? T('Eres el streamer: tu primera unidad será tu <b>★ Capitán</b> (stats de capitán). Colócala en la <b>zona azul</b>.')
       : T`★ Capitán colocado. ${quotaText(r, me)} Ganas 1 unidad más cada ${VIEWER_EVERY / 60} min (<b>épicas</b> si pagas pociones).`) +
-      `<br><span class="muted">${T`Lanza la batalla cuando quieras; si no, empieza sola en ${fmtTime(r.timer)}.`}</span>`;
+      `<br><span class="muted">${T`Lanza la batalla cuando quieras; si no, empieza sola en ${fmtTime(r.timer)}.`}</span>` +
+      `<br><span class="muted">${T('🗺 Arrastra el ratón por la zona azul para marcar casillas (tanque, cuerpo a cuerpo, apoyo o distancia) para tus viewers.')}</span>`;
     else if (r.phase === 'battle') msg = T`⚔ Tus unidades vivas: ${placed.filter(u => !u.dead).length}/${placed.length}`;
     else msg = r.result.win ? T('🏆 ¡Nivel superado! Vuelve al mapa para elegir el siguiente.') : T('💀 Derrota. Vuelve al mapa para reintentarlo.');
     $('rsStatus').innerHTML = msg;
@@ -311,6 +317,9 @@ function tickRaidSide() {
     msg = !n ? T`Elige un personaje y haz clic en la <b>zona azul</b>. ${quotaText(r, me)} Ganas <b>1 más cada ${VIEWER_EVERY / 60} min</b> y se acumulan.`
       : n > 1 ? T`✔ Llevas ${n} unidades. ${quotaText(r, me)}` : T`✔ Llevas ${n} unidad. ${quotaText(r, me)}`;
     if (!n && r.viewerCount >= r.maxPlayers) msg = T`La raid está llena: ya hay ${r.maxPlayers} viewers.`;
+    const mine = isUnlocked(S.pick) && markOf(S.pick);
+    if (mine && Object.values(r.marks || {}).includes(mine))
+      msg += `<br>🗺 ${T`El streamer ha marcado dónde va cada tipo: las casillas de <b style="color:${MARK_ROLES[mine].color}">${MARK_ROLES[mine].name}</b> brillan. Colócalo ahí o pulsa «Al azar».`}`;
     msg += r.guest ? `<br><span class="muted">${T`${esc(r.captain)} empezará la batalla cuando quiera (como tarde en ${fmtTime(r.timer)}).`}</span>`
       : r.prepElapsed < LAUNCH_MIN
       ? `<br><span class="muted">${T`El streamer podrá lanzar la raid dentro de ${fmtTime(LAUNCH_MIN - r.prepElapsed)}; si no, empieza sola en ${fmtTime(r.timer)}.`}</span>`
@@ -419,8 +428,86 @@ function canvasPos(e) {
 canvas.addEventListener('mousemove', e => { S.mouse = canvasPos(e); });
 canvas.addEventListener('mouseleave', () => { S.mouse = null; });
 canvas.addEventListener('click', e => {
-  const r = curRaid(); if (!canPlace(r)) return;
+  const r = curRaid();
+  if (S.selDone) { S.selDone = false; return; }    // el clic que cierra un arrastre de selección no coloca
+  if (!canPlace(r)) return;
   const p = canvasPos(e); placeMine(p.x, p.y);
+});
+
+// ---------- Plan del streamer: marcar casillas por tipo de unidad ----------
+// El streamer arrastra el ratón por la zona azul para seleccionar casillas y, al soltar, elige en un menú pequeño
+// qué va ahí: tanque, cuerpo a cuerpo, apoyo o distancia (o borrarlas). Un clic sin arrastrar sigue colocando su unidad.
+// Los viewers ven las casillas de su personaje resaltadas, y «Al azar» (y los viewers NPC) colocan en ellas.
+/** ¿Puede el jugador marcar casillas en esta raid? Solo el streamer y durante la preparación. */
+const canMark = r => !!r && !!r.campaign && !r.guest && r.phase === 'prep';
+const SEL_MIN = 10;                                 // px de tablero que hay que arrastrar para que sea selección y no clic
+/** Casillas libres de la zona azul dentro del rectángulo de selección. */
+function selCells(r, sel) {
+  const A = r.map.allyZone, out = [];
+  const x0 = Math.floor(Math.min(sel.x0, sel.x1) / CELL), x1 = Math.floor(Math.max(sel.x0, sel.x1) / CELL);
+  const y0 = Math.floor(Math.min(sel.y0, sel.y1) / CELL), y1 = Math.floor(Math.max(sel.y0, sel.y1) / CELL);
+  for (let y = Math.max(0, y0); y <= Math.min(ROWS - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(COLS - 1, x1); x++) {
+    const mx = (x + 0.5) * CELL, my = (y + 0.5) * CELL;
+    if (inRect(mx, my, A) && !r.map.blocked(mx, my)) out.push(y * COLS + x);
+  }
+  return out;
+}
+/** Manda el plan a la sala (con la raid en el servidor, los viewers lo reciben de allí). */
+function commitMarks(r) {
+  if (r.remote && !r.guest) mpSend({ t: 'marks', marks: r.marks });
+  tickRaidSide();
+}
+function closeMarkMenu() { $('markMenu').classList.add('hidden'); S.sel = null; }
+function openMarkMenu(r, cx, cy) {
+  const m = $('markMenu'), sw = c => `<i class="plan-sw" style="background:${MARK_ROLES[c].color}"></i>`;
+  const any = Object.keys(r.marks).length > 0;
+  m.innerHTML = `<div class="mm-title">${T`${S.sel.cells.length} casillas`}</div>` +
+    Object.keys(MARK_ROLES).map(c => `<button data-mark="${c}">${sw(c)}${MARK_ROLES[c].name}</button>`).join('') +
+    `<button data-mark="x">🧽 ${T('Borrar')}</button>` +
+    (any ? `<button data-mark="all">🗑 ${T('Quitar todo el plan')}</button>` : '') +
+    `<button data-mark="none" class="mm-cancel">${T('Cancelar')}</button>`;
+  m.classList.remove('hidden');
+  // junto al ratón, sin salirse de la pantalla
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.min(cx + 8, innerWidth - w - 8) + 'px'; m.style.top = Math.min(cy + 8, innerHeight - h - 8) + 'px';
+}
+$('markMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-mark]'), r = curRaid(); if (!b) return;
+  const c = b.dataset.mark;
+  if (r && canMark(r) && S.sel && c !== 'none') {
+    if (c === 'all') r.marks = {};
+    else {
+      let n = Object.keys(r.marks).length;
+      for (const i of S.sel.cells) {
+        if (c === 'x') { delete r.marks[i]; continue; }
+        if (r.marks[i] == null) { if (n >= MAX_MARKS) break; n++; }
+        r.marks[i] = c;
+      }
+    }
+    commitMarks(r);
+  }
+  closeMarkMenu();
+});
+document.addEventListener('mousedown', e => { if (S.sel && S.sel.open && !e.target.closest('#markMenu')) closeMarkMenu(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.sel) closeMarkMenu(); });
+canvas.addEventListener('mousedown', e => {
+  const r = curRaid(); if (!canMark(r) || e.button !== 0) return;
+  const p = canvasPos(e); if (!inRect(p.x, p.y, r.map.allyZone)) return;
+  S.sel = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, dragging: true, moved: false, cells: [] };
+});
+addEventListener('mousemove', e => {
+  if (!S.sel || !S.sel.dragging) return;
+  const r = curRaid(); if (!canMark(r)) { S.sel = null; return; }
+  const p = canvasPos(e); S.sel.x1 = p.x; S.sel.y1 = p.y;
+  if (Math.hypot(p.x - S.sel.x0, p.y - S.sel.y0) > SEL_MIN) S.sel.moved = true;
+  if (S.sel.moved) S.sel.cells = selCells(r, S.sel);
+});
+addEventListener('mouseup', e => {
+  if (!S.sel || !S.sel.dragging) return;
+  const r = curRaid();
+  if (!S.sel.moved || !S.sel.cells.length || !canMark(r)) { S.sel = null; return; }   // clic normal: coloca la unidad
+  S.sel.dragging = false; S.sel.open = true; S.selDone = true;
+  openMarkMenu(r, e.clientX, e.clientY);
 });
 
 /* Recompensas de una raid (economia.js: ECONOMIA.raid): cartas por unidad, extra del nivel y un cofre que se abre después.
@@ -854,7 +941,13 @@ function loop(now) {
   while (dt > 0) { const step = Math.min(dt, 1 / 30); S.raids.forEach(r => r.remote ? r.remoteUpdate(step) : r.update(step)); dt -= step; }
   if (S.screen === 'raid') {
     const r = curRaid();
-    if (r) r.draw(ctx, S.mouse && canPlace(r) ? { ...S.mouse, type: S.pick, epic: S.epic && !(r.campaign && !r.guest && !campCaptainPlaced(r)) } : null, S.showCells);
+    if (r) {
+      const selecting = !!S.sel && S.sel.moved;
+      const ghost = !selecting && S.mouse && canPlace(r) ? { ...S.mouse, type: S.pick, epic: S.epic && !(r.campaign && !r.guest && !campCaptainPlaced(r)) } : null;
+      r.draw(ctx, ghost, S.showCells, {
+        markRole: !selecting && canPlace(r) && isUnlocked(S.pick) ? markOf(S.pick) : null,
+        brush: selecting ? { cells: S.sel.cells, color: '#fff', rect: S.sel.dragging ? S.sel : null } : null });
+    }
   }
   uiT += 1;
   if (uiT % 10 === 0) {

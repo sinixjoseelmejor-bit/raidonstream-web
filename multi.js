@@ -164,7 +164,7 @@ function mpToServer(r) {
   MP.create = { t: 'create',
     raid: { title: c.titleEs || c.title, act: c.act, node: c.node, camp: P.campaign && P.campaign.seed,   // camp: el servidor regenera el mapa y comprueba el nivel
       kind: c.kind, bonus: c.bonus, difficulty: r.difficulty, seed: r.mapSeed,
-      enemies: c.enemies, prep: MP_PREP, left },
+      enemies: c.enemies, prep: MP_PREP, left, marks: r.marks },
     map: { orient: r.map.orient, cells: cellsToText(r.map.cells) }, units, ...(state ? { state } : {}) };
   mpMirror(r, false);
   r.srvState = state;
@@ -204,9 +204,12 @@ function mpHostMsg(m) {
     mpMirror(r, false);
     r.share = { code: MP.code, site: mpSite() };
     r.applySnap(m, true);
+    r.marks = cleanMarks(m.mk);
     if (S.screen === 'raid') renderRaidScreen();
   } else if (m.t === 'snap') {
     const r = mpRemote(); if (r && !r.guest) r.applySnap(m);
+  } else if (m.t === 'marks') {
+    const r = mpRemote(); if (r && !r.guest && !S.sel) r.marks = cleanMarks(m.mk);
   } else if (m.t === 'viewers') {
     MP.nViewers = m.n;
     if (m.joined) { toast(T`📡 <b>${esc(m.joined)}</b> se ha unido a tu raid.`); Juice.sfx('coin'); }
@@ -324,6 +327,7 @@ function mpViewerMsg(m, t0) {
     mpMirror(r, true);
     r.code = MP.code; r.onEnd = onRaidEnd;
     r.applySnap(m, true);
+    r.marks = cleanMarks(m.mk);
     S.raids.push(r);
     if (t0 && t0.remove) t0.remove();
     if (!old) toast(T`📡 ¡Te has unido a la raid de <b>${esc(m.host)}</b>! Coloca tus personajes en la zona azul.`, 'win');
@@ -331,6 +335,7 @@ function mpViewerMsg(m, t0) {
     openRaid('sala');
   }
   else if (m.t === 'snap') { const r = mpRemote(); if (r) { r.waiting = false; r.applySnap(m); } }
+  else if (m.t === 'marks') { const r = mpRemote(); if (r) r.marks = cleanMarks(m.mk); }
   else if (m.t === 'wait') {
     const r = mpRemote();
     if (r) r.waiting = true;
