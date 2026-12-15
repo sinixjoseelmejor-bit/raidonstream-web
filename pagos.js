@@ -1,17 +1,17 @@
 'use strict';
 /* =========================================================
    RaidOnStream — compras con dinero real (micropagos)
-   De momento no hay pasarela: al elegir un pack se abre la página de pago con «Aún no disponible».
-   Para conectar la pasarela:
-     1. Pon PAY.enabled = true.
-     2. Rellena startPayment(pack): pide al servidor una sesión de pago (Stripe Checkout) y redirige a ella.
-     3. El webhook de Stripe, en el servidor, entrega el pack con grantTo() (servidor/src/cuentas.js): llega a la
+   Pasarela: Stripe Checkout (servidor/src/pagos.js). PAY.enabled = false vuelve a «Aún no disponible».
+     1. startPayment(pack) pide al servidor una sesión de pago (POST /pago/sesion) y va a la página de Stripe.
+     2. El webhook de Stripe, en el servidor, entrega el pack con grantTo() (servidor/src/cuentas.js): llega a la
         bandeja de la cuenta y nube.js lo suma al perfil. El navegador nunca se da nada a sí mismo.
+     3. Al volver (?pago=ok), payReturn() vuelve a leer el perfil.
+   El precio que se cobra es el de PACKS en servidor/src/pagos.js: si cambias uno aquí, cámbialo también allí.
    Comprar exige cuenta de Twitch: el perfil tiene que estar en el servidor para no perder lo comprado.
    Los precios son provisionales.
    ========================================================= */
 const PAY = {
-  enabled: false,
+  enabled: true,
   currency: 'EUR',
   packs: [
     /* Ningún pack baja de 1,99 €: la comisión de Stripe (~1,5 % + 0,25 €) se come el 27 % de 0,99 € y el 14 % de 1,99 €.
@@ -94,8 +94,25 @@ function legalLinks() {
     .map(([a, t]) => legalLink(a, t)).join(' · ')}</div>`;
 }
 
-/** Aquí se conecta la pasarela (ver arriba). */
-function startPayment(pack) {
+/** Pide al servidor una página de pago de Stripe y va a ella. Al volver, la URL lleva ?pago=ok o ?pago=cancelado. */
+async function startPayment(pack) {
   if (!cloudOn()) { toast(T('Conecta tu cuenta de Twitch para comprar'), 'err'); return; }
-  toast(T('Aún no disponible'), 'err');
+  const g = $('payGo'); if (g) g.disabled = true;
+  try {
+    const r = await cloudApi('POST', '/pago/sesion', { pack: pack.id, volver: location.origin + location.pathname });
+    if (r.status === 200 && r.data.url) { location.href = r.data.url; return; }
+    toast(r.data.err || T('Sin conexión con el servidor.'), 'err');
+  } catch { toast(T('Sin conexión con el servidor.'), 'err'); }
+  if (g) g.disabled = false;
 }
+
+/** Vuelta de Stripe: el webhook entrega el pack en el servidor; se vuelve a leer el perfil unas veces hasta que llega. */
+(function payReturn() {
+  const q = new URLSearchParams(location.search), st = q.get('pago');
+  if (!st) return;
+  q.delete('pago');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  if (st !== 'ok') { setTimeout(() => toast(T('Pago cancelado.'), 'err'), 800); return; }
+  setTimeout(() => toast(T('¡Gracias por tu compra! Llegará en unos segundos.'), 'win'), 800);
+  [2000, 5000, 10000, 20000].forEach(ms => setTimeout(() => cloudRefresh(), ms));
+})();

@@ -67,6 +67,8 @@ I18N.add({
   'Sesión caducada.': ['Session expired.', 'Session expirée.'],
   'Pagar': ['Pay', 'Payer'],
   'Aún no disponible': ['Not available yet', 'Pas encore disponible'],
+  'Pago cancelado.': ['Payment cancelled.', 'Paiement annulé.'],
+  '¡Gracias por tu compra! Llegará en unos segundos.': ['Thanks for your purchase! It will arrive in a few seconds.', 'Merci pour ton achat ! Il arrive dans quelques secondes.'],
   'Las compras con dinero real llegarán pronto. Mientras tanto, consigue monedas y llaves en las raids y los cofres.': ['Real-money purchases are coming soon. In the meantime, earn coins and keys in raids and chests.', 'Les achats en argent réel arrivent bientôt. En attendant, gagne des pièces et des clés dans les raids et les coffres.'],
   '← Volver a la tienda': ['← Back to the shop', '← Retour à la boutique'],
   '+{0}': ['+{0}', '+{0}'],
