@@ -1846,66 +1846,22 @@ function drawFire(ctx, f, time) {                // suelo en llamas del Mago
   }
   ctx.restore();
 }
-function drawOrb(ctx, p, outer, inner, core, r) {
-  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(UI_K, UI_K);
-  ctx.globalAlpha = 0.35; ctx.fillStyle = outer; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, 7); ctx.fill();
-  ctx.globalAlpha = 1; ctx.fillStyle = inner; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
-  ctx.fillStyle = core; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, r * 0.45, 0, 7); ctx.fill();
-  ctx.restore();
-}
+// Proyectiles: pixel art dibujado a mano (tools/pixellab/proyectiles.py -> assets/proyectiles/).
+// Tiras horizontales de cuadros; las flechas, balas y fuego miran a la derecha y se giran hacia el objetivo.
+const PROJ = { arrow: { r: 1 }, bullet: { r: 1 }, fire: { r: 1, w: 17, fps: 10 }, fireball: {}, spark: {}, heal: {}, necro: {}, hex: {},
+  bomb: { w: 9, fps: 12, lift: 26 }, shell: { lift: 60 }, bone: { spin: 70 }, web: { spin: 120 } };
+for (const k in PROJ) { const i = new Image(); i.src = 'assets/proyectiles/' + k + '.png'; PROJ[k].img = i; }
 function drawArrow(ctx, p) {
-  if (p.kind === 'heal') return drawOrb(ctx, p, '#5aff8a', '#8affaa', '#f0fff4', 4);
-  if (p.kind === 'fireball') return drawOrb(ctx, p, '#ff6a1a', '#ffaa3a', '#fff2b0', 4.5);
-  if (p.kind === 'spark') return drawOrb(ctx, p, '#ffcf4a', '#ffe08a', '#ffffff', 3);
-  if (p.kind === 'necro') return drawOrb(ctx, p, '#8a3aff', '#b07aff', '#d8ffd0', 5);
-  if (p.kind === 'hex') return drawOrb(ctx, p, '#5a2aa0', '#a070ff', '#f0e0ff', 5.5);     // orbe sideral del Brujo
-  if (p.kind === 'bomb') {                       // bomba con mecha, en parábola
-    const lift = Math.sin((p.prog || 0) * Math.PI) * 26 * UI_K;
-    ctx.save(); ctx.translate(p.x, p.y - lift); ctx.scale(UI_K, UI_K);
-    ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#6a6a74'; ctx.fillRect(-3, -3, 2, 2);
-    ctx.fillStyle = Math.sin(performance.now() / 40) > 0 ? '#ffe070' : '#ff7a2a'; ctx.fillRect(2, -8, 3, 3);
-    ctx.restore(); return;
-  }
-  if (p.kind === 'shell') {                      // obús de la Cañonera: parábola alta
-    const lift = Math.sin((p.prog || 0) * Math.PI) * 60 * UI_K;
-    ctx.save(); ctx.translate(p.x, p.y - lift); ctx.scale(UI_K, UI_K);
-    ctx.fillStyle = '#1e1e24'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = '#7a7a86'; ctx.fillRect(-3, -4, 3, 2);
-    ctx.restore(); return;
-  }
-  if (p.kind === 'bullet') {                     // bala del Arcabucero: rápida, con estela
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
-    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(0, 0); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.fillStyle = '#3a3a40'; ctx.beginPath(); ctx.arc(1, 0, 2.5, 0, 7); ctx.fill();
-    ctx.restore(); return;
-  }
-  if (p.kind === 'bone') {                       // hueso afilado (Hostigador óseo) que gira en el aire
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(performance.now() / 70); ctx.scale(UI_K, UI_K);
-    ctx.strokeStyle = '#eee6cc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke();
-    ctx.fillStyle = '#eee6cc'; [-6, 6].forEach(x => { ctx.beginPath(); ctx.arc(x, -1.5, 2, 0, 7); ctx.arc(x, 1.5, 2, 0, 7); ctx.fill(); });
-    ctx.restore(); return;
-  }
-  if (p.kind === 'web') {                        // bola de telaraña (Araña tejedora, Matriarca): gira con sus hilos
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(performance.now() / 120); ctx.scale(UI_K, UI_K);
-    ctx.strokeStyle = 'rgba(240,240,248,0.8)'; ctx.lineWidth = 1;
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(-Math.cos(a) * 7, -Math.sin(a) * 7); ctx.lineTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#f4f4fa'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill();
-    ctx.restore(); return;
-  }
-  if (p.kind === 'fire') {                       // bola de fuego (Jinete sin cabeza)
-    const fl = Math.sin(performance.now() / 60) * 1.5;
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
-    ctx.globalAlpha = 0.45; ctx.fillStyle = '#ff6a1a'; ctx.beginPath(); ctx.ellipse(-8, 0, 14 + fl, 7, 0, 0, 7); ctx.fill();
-    ctx.globalAlpha = 1; ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.arc(0, 0, 7 + fl * 0.5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff0a0'; ctx.beginPath(); ctx.arc(1, 0, 3.5, 0, 7); ctx.fill();
-    ctx.restore(); return;
-  }
-  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(UI_K, UI_K);
-  ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(6, 0); ctx.stroke();
-  ctx.fillStyle = '#d8d8d8'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(4, -3); ctx.lineTo(4, 3); ctx.fill();
-  ctx.fillStyle = '#f0f0f0'; ctx.fillRect(-13, -2, 4, 4);
+  const d = PROJ[p.kind] || PROJ.arrow, im = d.img;
+  if (!im.complete || !im.naturalWidth) return;
+  const w = d.w || im.naturalWidth, h = im.naturalHeight, n = Math.max(1, Math.floor(im.naturalWidth / w));
+  const f = n > 1 ? Math.floor(performance.now() / 1000 * d.fps) % n : 0;
+  const lift = d.lift ? Math.sin((p.prog || 0) * Math.PI) * d.lift * UI_K : 0;
+  ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y - lift));
+  if (d.r) ctx.rotate(p.angle || 0);
+  else if (d.spin) ctx.rotate(performance.now() / d.spin);
+  ctx.scale(UI_K, UI_K);
+  ctx.drawImage(im, f * w, 0, w, h, -Math.round(w / 2), -Math.round(h / 2), w, h);
   ctx.restore();
 }
 
