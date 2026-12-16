@@ -213,6 +213,7 @@ I18N.add({
   'El streamer podrá lanzarla en {0} · si no, empieza sola en {1}': ['The streamer can launch it in {0} · otherwise it starts on its own in {1}', 'Le streamer pourra le lancer dans {0} · sinon, il démarre tout seul dans {1}'],
   'El streamer puede lanzarla en cualquier momento · como tarde en {0}': ['The streamer can launch it at any moment · at the latest in {0}', 'Le streamer peut le lancer à tout moment · au plus tard dans {0}'],
   'Aliados: {0}': ['Allies: {0}', 'Alliés : {0}'],
+  'añade {0}': ['adds {0}', 'ajoute {0}'],
   'Enemigos: {0}': ['Enemies: {0}', 'Ennemis : {0}'],
   '{0} · nv.{1}': ['{0} · lv.{1}', '{0} · niv.{1}'],
   'MVP: {0}': ['MVP: {0}', 'MVP : {0}'],

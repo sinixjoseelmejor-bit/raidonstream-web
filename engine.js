@@ -914,7 +914,7 @@ class Raid {
         this.burst(u.x, u.y - 2 * SIZE, u.epic ? '#c58aff' : '#cfc2a0', 10);
         this.sfx(u.epic || u.captain ? 'placeEpic' : 'place');
         if (u.player || u.captain) this.addShake(0.12);
-        if (u.team === 'ally' && u.owner && !u.boss) {   // en el directo se ve como un mensaje de chat: «Nombre: !raid caballero»
+        if (u.team === 'ally' && u.owner && !u.boss) {   // en el directo se ve como un aviso: «Nombre añade Caballero»
           (this.feed || (this.feed = [])).push({ at: performance.now(), owner: u.owner, type: u.type, epic: !!u.epic });
           if (this.feed.length > 12) this.feed.shift();
         }
@@ -1588,10 +1588,10 @@ class Raid {
       let hsh = 0; for (const c of f.owner) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
       ctx.font = 'bold 17px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = cols[hsh % cols.length];
       ctx.shadowColor = '#000'; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;   // sombra dura para leerse sobre el mapa
-      const nm = f.owner + ':'; ctx.fillText(nm, x + 10, ly);
-      const nx = x + 10 + ctx.measureText(nm).width + 5;
+      const nm = f.owner; ctx.fillText(nm, x + 10, ly);
+      const nx = x + 10 + ctx.measureText(nm).width + 7;
       ctx.font = '17px PixelRaid, Segoe UI, sans-serif'; ctx.fillStyle = f.epic ? '#d6b0ff' : '#ffe08a';
-      fitText(ctx, '!raid ' + TYPES[f.type].name.toLowerCase() + (f.epic ? ' ★' : ''), nx, ly, x + w - 10 - nx, '', 17);
+      fitText(ctx, T`añade ${TYPES[f.type].name}` + (f.epic ? ' ★' : ''), nx, ly, x + w - 10 - nx, '', 17);
     });
     ctx.restore();
   }
